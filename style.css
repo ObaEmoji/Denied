@@ -176,3 +176,25 @@ button.sel{background:var(--ink);color:var(--bg)}
 .mcard img{width:100%;border-radius:12px;max-height:46vh;object-fit:contain}
 @media (orientation:landscape){#home{flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:center;gap:0 18px}.htop{flex:0 0 100%;max-width:none}.art{width:min(44vw,calc((100dvh - 90px)*941/932))}.hmenu{width:min(46vw,420px);margin:0}}
 @media (prefers-reduced-motion:reduce){.hbg,.fl,.wfall,.shine,.pr,.play,#fxp *{animation:none!important}.ly{animation:none!important}}
+
+/* ---- online: Play with friends button, room screen ---- */
+.r1{grid-template-columns:1fr}
+.mcard .or{font-size:13px;color:var(--mute)}
+.mcard input#onc{letter-spacing:8px;font-family:Anton,Impact,sans-serif;font-size:24px;text-transform:uppercase}
+.rerr{min-height:18px;font-size:13px;color:#ffb74d;text-align:center}
+.rbody{position:relative;z-index:1;width:100%;max-width:520px;margin:0 auto;padding:6px 14px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;box-sizing:border-box}
+#room{flex-direction:column}
+.rlab{text-align:center;font-size:13px;color:var(--mute);margin-bottom:-8px}
+.rcode{font-family:Anton,Impact,sans-serif;font-style:italic;font-size:64px;line-height:1.05;letter-spacing:10px;text-align:center;color:#ffd54a;text-shadow:0 3px 10px #000;padding-left:10px}
+#rlist{display:flex;flex-direction:column;gap:8px}
+.rp{display:flex;align-items:center;gap:10px;background:var(--panel);border:2px solid #fff2;border-radius:12px;padding:10px 12px;min-height:26px}
+.rp.me{border-color:#ffd54a88}
+.rp.empty{opacity:.45}
+.rp i{width:14px;height:14px;border-radius:50%;flex:none}
+.rp b{width:16px;color:var(--mute);font-size:14px;flex:none}
+.rp .rn{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp em{font-style:normal;font-size:12px;color:var(--mute);flex:none}
+.rp em.ok{color:#6fdc8c}
+.rp u{text-decoration:none;width:18px;flex:none;text-align:center}
+#rmsg{text-align:center;font-size:13px;color:var(--mute)}
+#rstart:disabled,#rteam:disabled{opacity:.4}

@@ -22,6 +22,7 @@
   <div class="shine"></div><div id="fxp"></div></div>
  <div class="hmenu">
   <div class="playw"><i class="pr a"></i><i class="pr b2"></i><button class="play" id="bplay"><span>PLAY</span><svg viewBox="0 0 20 24" width="26" height="30"><path d="M2 2l17 10L2 22z" fill="#111"/></svg></button></div>
+  <div class="r2 r1"><button class="hb" id="bonline"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 13c-3 0-6 1.5-6 4v2h12v-2c0-2.5-3-4-6-4zm7 .5c-.5 0-1 0-1.500.1 1.200.900 2 2.100 2 3.400v2h5v-2c0-2-2.500-3.500-5.500-3.500z" fill="#f4c84a"/></svg><span>PLAY WITH FRIENDS</span></button></div>
   <div class="r3"><button class="hb" id="bchars"><img id="ic1" alt=""><span>CHARACTERS</span></button><button class="hb" id="bhow"><img id="ic2" alt=""><span>HOW TO PLAY</span></button><button class="hb" id="bset"><img id="ic3" alt=""><span>SETTINGS</span></button></div>
   <div class="r2"><button class="hb" id="bcred"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M4 4h16v2H4zm3 4h10v2H7zm-2 4h14v2H5zm3 4h8v2H8z" fill="#f4c84a"/></svg><span>CREDITS</span></button><button class="hb" id="bach"><img id="ic4" alt=""><span>ACHIEVEMENTS</span></button></div>
   <div class="htag">PROTECT. FIGHT. <b>WIN.</b></div>
@@ -31,6 +32,25 @@
 <div id="howto" class="scr" style="display:none"><div class="hbg"></div><div class="sh"><button class="b" id="hback">‹ Home</button><div class="sbar">How to play</div></div><div class="hw"><div class="hc"><h3>The goal</h3><p>Protect your Avatar. If he falls, you lose. Land on an enemy Avatar to attack him. The last Avatar standing wins.</p></div><div class="hc"><h3>Your team</h3><p>Pick an Avatar, which sets your colour, then 3 fighters, one per element.</p></div><div class="hc"><h3>Your turn</h3><p>Roll the dice, tap a piece, then tap Move. On a 1 or 6 you can use that piece's power instead of moving.</p></div><div class="hc"><h3>Powers</h3><p><b>Fire</b> burns an enemy fighter up to 5 squares ahead. <b>Lightning</b> strikes up to 4. <b>Earth</b> raises a wall that stops every piece for 3 turns. <b>Air</b> pushes an enemy back 5. <b>Metal</b> sets a trap that costs a turn. <b>Nature</b> plants vines that pull an enemy back 3.</p></div><div class="hc"><h3>Defending the Avatar</h3><p>When he is attacked, your fighters within 3 squares try in order: Earth blocks, Air pushes, then Water or Nature heals. Each needs a 1 or 6 on its roll.</p></div><div class="hc"><h3>Element Zones</h3><p>Walk your Avatar over the Fire, Water, Air and Earth zones to learn each element. Learn all four to become the Full Avatar.</p></div></div></div>
 <div id="soon" class="modal" style="display:none"><div class="mcard"><h2 id="soonT"></h2><div id="soonB"></div><button class="b sel" id="soonX">OK</button></div></div>
 <div id="namem" class="modal" style="display:none"><div class="mcard"><h2>Your name</h2><input id="nin" maxlength="14" autocomplete="off"><div class="row"><button class="b" id="ncan">Cancel</button><button class="b sel" id="nsave">Save</button></div></div></div>
+<div id="onm" class="modal" style="display:none"><div class="mcard"><h2>Play with friends</h2>
+ <input id="onn" maxlength="14" autocomplete="off" placeholder="Your name">
+ <button class="b sel" id="oncreate">Create a room</button>
+ <div class="or">or join a friend's room</div>
+ <input id="onc" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ROOM CODE">
+ <button class="b" id="onjoin">Join room</button>
+ <div id="onerr" class="rerr"></div>
+ <button class="b" id="oncancel">Cancel</button></div></div>
+<div id="room" class="scr" style="display:none"><div class="hbg"></div>
+ <div class="sh"><button class="b" id="rleave">‹ Leave</button><div class="sbar">Room</div></div>
+ <div class="rbody">
+  <div class="rlab">Room code</div>
+  <div class="rcode" id="rcode">----</div>
+  <div class="row"><button class="b" id="rcopy">Copy code</button><button class="b" id="rlink">Share link</button></div>
+  <div id="rlist"></div>
+  <div class="row"><button class="b" id="rteam">Choose team</button><button class="b sel" id="rstart">Start game</button></div>
+  <div class="row"><button class="b" id="rvoice">🎤 Join voice</button><button class="b" id="rmute" style="display:none">Mute</button></div>
+  <div id="rmsg"></div><div id="rerr" class="rerr"></div>
+ </div></div>
 <div id="app">
  <div class="strip" id="top"></div>
  <div id="boardWrap"><div id="bn"></div>
@@ -60,5 +80,6 @@
 <div id="stm" style="display:none"><div class="card"><h2>Settings</h2><div class="sg"><div class="lb">AI speed</div><div class="seg" id="sgSpd"><button class="b" data-v="0">Slow</button><button class="b" data-v="1">Normal</button><button class="b" data-v="2">Fast</button><button class="b" data-v="3">Very fast</button></div></div><div class="sg"><div class="lb">AI difficulty</div><div class="seg" id="sgDif"><button class="b" data-v="0">Easy</button><button class="b" data-v="1">Normal</button><button class="b" data-v="2">Hard</button></div></div><p class="hint">Difficulty also changes how the AI picks its team.</p><button class="b sel" id="stx">Close</button></div></div>
 <script src="assets.js"></script>
 <script src="game.js"></script>
+<script src="online.js"></script>
 </body>
 </html>

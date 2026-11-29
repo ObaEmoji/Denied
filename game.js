@@ -17,7 +17,7 @@ const ALL=[
 ];
 const ORDER={2:[0,2],3:[0,1,2],4:[0,1,2,3]};
 const NS="http://www.w3.org/2000/svg";
-let players,pieces,turn,roll,phase,chosen,busy,walls=[],lastList=[0,1,2,3],traps=[],skips={},aiSet=new Set(),aiRun=false,aiAct=false;
+let players,pieces,turn,roll,phase,chosen,busy,walls=[],lastList=[0,1,2,3],traps=[],skips={},aiSet=new Set(),aiRun=false,aiAct=false,ONL=null,rng=Math.random,remoteAct=false;
 const $=id=>document.getElementById(id);
 const piecesG=$("pieces");
 
@@ -41,12 +41,12 @@ function cur(){return players[turn]}
 function ui(){
  ALL.forEach((a,k)=>{const d=diceEls[k],inGame=players.includes(k),mine=inGame&&k===cur();
   const av=pieces.find(o=>o.p===k&&o.i===0);if(av){d.dots.forEach(x=>x.style.opacity=av.zones.has(x.dataset.e)?1:.25);d.wrap.classList.toggle("full",av.zones.size===4)}
-  d.wrap.style.opacity=inGame?1:.25;d.wrap.classList.toggle("on",mine);d.btn.disabled=!(mine&&phase==="roll"&&!busy&&!aiSet.has(k))});
- $("menu").style.display=phase==="menu"&&!aiSet.has(cur())?"flex":"none";$("pchoice").style.display=phase==="choose"?"flex":"none";
+  d.wrap.style.opacity=inGame?1:.25;d.wrap.classList.toggle("on",mine);d.btn.disabled=!(mine&&phase==="roll"&&!busy&&!aiSet.has(k)&&(!ONL||k===ONL.el))});
+ $("menu").style.display=phase==="menu"&&!aiSet.has(cur())&&(!ONL||cur()===ONL.el)?"flex":"none";$("pchoice").style.display=phase==="choose"?"flex":"none";
  pieces.forEach(pc=>pc.g.classList.toggle("sel",(phase==="menu"||phase==="choose")&&pc===chosen));
- pieces.forEach(pc=>pc.g.classList.toggle("hl",(phase==="pick"||phase==="menu")&&pc.p===cur()&&!pc.dead&&!aiSet.has(cur())&&(canMove(pc)||canPower(pc))));
- if(phase==="roll")$("msg").textContent=aiSet.has(cur())?ALL[cur()].name+" (AI) is thinking…":ALL[cur()].name+", tap your dice.";
- if(phase==="pick")$("msg").textContent="Rolled "+roll+". Tap one of your pieces.";
+ pieces.forEach(pc=>pc.g.classList.toggle("hl",(phase==="pick"||phase==="menu")&&pc.p===cur()&&!pc.dead&&!aiSet.has(cur())&&(!ONL||cur()===ONL.el)&&(canMove(pc)||canPower(pc))));
+ if(phase==="roll")$("msg").textContent=ONL?(cur()===ONL.el?"Your turn. Tap your dice.":onlName(cur())+" is rolling…"):aiSet.has(cur())?ALL[cur()].name+" (AI) is thinking…":ALL[cur()].name+", tap your dice.";
+ if(phase==="pick")$("msg").textContent=(ONL&&cur()!==ONL.el)?onlName(cur())+" rolled "+roll+".":"Rolled "+roll+". Tap one of your pieces.";
 }
 const diceEls=[];
 function setFace(b,n){b.classList.toggle("idle",!n);if(!n){b.textContent="🎲";return}
@@ -54,11 +54,12 @@ function setFace(b,n){b.classList.toggle("idle",!n);if(!n){b.textContent="🎲";
  b.innerHTML=Array.from({length:9},(_,i)=>P.includes(i)?"<i></i>":"<b></b>").join("")}
 async function rollDice(){
  if(phase!=="roll"||busy)return;
+ if(ONL){if(!remoteAct){if(cur()!==ONL.el)return;ONL.send({a:"roll"})}}
  busy=true;ui();
  const b=diceEls[cur()].btn;b.classList.add("roll");
  const end=Date.now()+900*SF();
  while(Date.now()<end){setFace(b,1+Math.floor(Math.random()*6));await wait(80)}
- roll=1+Math.floor(Math.random()*6);setFace(b,roll);
+ roll=1+Math.floor(rng()*6);setFace(b,roll);
  b.classList.remove("roll");busy=false;phase="pick";ui();checkStuck();
 }
 const IC={
@@ -176,7 +177,7 @@ async function vinePull(o,n=3){const[x,y]=PATH[o.pos],c=el("circle",{cx:x,cy:y,r
  await tween(400,k=>{c.setAttribute("r",50-22*k);c.setAttribute("stroke-opacity",.4+.6*k)});await slideBack(o,n);c.remove()}
 async function attack(att,av,from){
  const i=av.pos,D=pieces.filter(o=>o.p===av.p&&!o.dead&&o.i&&o.pos>=0&&dist(o.pos,i)<=3),has=t=>D.some(o=>typeOf(o)===t);
- const r6=()=>{const n=1+Math.floor(Math.random()*6);return[n,n===1||n===6]};
+ const r6=()=>{const n=1+Math.floor(rng()*6);return[n,n===1||n===6]};
  await say("The "+ALL[av.p].name+" Avatar is under attack!");
  if(has("earth")){const[n,ok]=r6();await say("Earth block roll: "+n+(ok?". Blocked!":". Failed."),500);if(ok){await block(i);back(att,from);return}}
  if(has("air")){const[n,ok]=r6();await say("Air push roll: "+n+(ok?". Pushed back!":". Failed."),500);if(ok){await whirl(i);await slideBack(att,5);return}}
@@ -185,7 +186,7 @@ async function attack(att,av,from){
  pieces.filter(o=>o.p===av.p).forEach(o=>{o.dead=true;o.pos=-1;place(o);o.g.style.display="none"});
  await say("The "+ALL[av.p].name+" Avatar fell.",1000);
  const left=players.filter(p=>!out(p));
- if(left.length===1){{const inf=recordWin(left[0]);$("wt").innerHTML=ALL[left[0]].name+" wins!"+(inf?"<br><small style=\"font-size:14px;font-weight:600\">"+inf+"</small>":"")}$("win").style.display="flex";phase="over";return"over"}
+ if(left.length===1){{const inf=recordWin(left[0]);$("wt").innerHTML=(ONL?onlName(left[0]):ALL[left[0]].name)+" wins!"+(inf?"<br><small style=\"font-size:14px;font-weight:600\">"+inf+"</small>":"")}$("win").style.display="flex";phase="over";return"over"}
 }
 function endTurn(){
  walls.filter(w=>w.owner===cur()).forEach(w=>{if(w.fresh)w.fresh=false;else w.left--});
@@ -198,6 +199,7 @@ async function checkStuck(){
  if(!pieces.some(o=>o.p===cur()&&!o.dead&&(canMove(o)||canPower(o)))){busy=true;await say("No move possible. Turn passes.",1100);endTurn()}}
 function pick(pc){
  if(aiSet.has(cur())&&!aiAct)return;
+ if(ONL&&cur()!==ONL.el)return;
  if((phase!=="pick"&&phase!=="menu")||busy||pc.p!==cur()||pc.dead)return;
  const pw=roll===1||roll===6;
  if(phase==="menu"&&pc===chosen){if(!pw)doMove();return}
@@ -212,8 +214,9 @@ $("mPow").onclick=()=>{if(phase!=="menu"||aiSet.has(cur()))return;const l=powers
  const m=$("pchoice");m.innerHTML="";phase="choose";ui();
  l.forEach(t=>{const b=document.createElement("button");b.className="b";b.textContent=t[0].toUpperCase()+t.slice(1);b.onclick=()=>usePower(chosen,t);b.onpointerenter=()=>show(prange(chosen,t),ALL[chosen.p].color);m.appendChild(b)});
  const x=document.createElement("button");x.className="b";x.textContent="Back";x.onclick=()=>{phase="menu";ui()};m.appendChild(x);$("msg").textContent="Pick a power."};
-$("again").onclick=()=>init(lastList);
+$("again").onclick=()=>ONL?onlBack():init(lastList);
 async function doMove(){
+ if(ONL&&!remoteAct){if(cur()!==ONL.el)return;ONL.send({a:"move",p:chosen.p,i:chosen.i})}
  busy=true;phase="moving";ui();
  const pc=chosen,from=pc.pos;let steps=roll;
  if(pc.pos<0){pc.pos=ALL[pc.p].start;steps=roll-1;place(pc);hop(pc);await wait(200)}
@@ -230,6 +233,7 @@ async function doMove(){
  if(av&&await attack(pc,av,from)==="over")return;
  endTurn()}
 async function usePower(pc,t){
+ if(ONL&&!remoteAct){if(cur()!==ONL.el)return;ONL.send({a:"power",p:pc.p,i:pc.i,t})}
  busy=true;phase="moving";ui();show(prange(pc,t),ALL[pc.p].color);await wait(500);hlG.innerHTML="";
  const p=pc.pos;await lunge(pc,PATH[sq(p+1)]);
  if(t==="fire"){const o=rangeTarget(pc,5);await fireball(p,o.pos);kill(o)}
@@ -238,7 +242,7 @@ async function usePower(pc,t){
  if(t==="metal"||t==="nature"){const i=trapSpot(pc),tr={idx:i,owner:pc.p,kind:t};tr.g=await(t==="metal"?metalTrap(i):vinePlace(i));traps.push(tr)}
  if(t==="air"){const o=airTarget(pc);await whirl(o.pos);await slideBack(o,5)}
  endTurn()}
-$("chg").onclick=()=>openSel();
+$("chg").onclick=()=>ONL?onlVoiceBtn():openSel();
 const cap=s=>s[0].toUpperCase()+s.slice(1);
 const BCOL={fire:"#e53935",water:"#2f7bff",air:"#f5b400",earth:"#2fa84f",lightning:"#a855f7",metal:"#8d99ae",nature:"#66bb6a"};
 const EI={fire:0,water:1,air:2,earth:3};
@@ -270,9 +274,9 @@ function renderSel(m){
  const tm=sl.teams[sl.k],A=sl.st==="a";
  if(A&&sl.focus.includes("-"))sl.focus=elOf(sl.focus);if(!A&&!sl.focus.includes("-"))sl.focus+="-0";
  $("sp").style.borderColor=tm.av?BCOL[tm.av]:"#fff";
- $("sp").textContent=(sl.ai?"You vs "+(sl.n-1)+" AI":"Player "+(sl.k+1)+" of "+sl.n)+" · "+(A?"Avatar":"team "+tm.bn.length+"/3");
+ $("sp").textContent=(ONL?"Your team":sl.ai?"You vs "+(sl.n-1)+" AI":"Player "+(sl.k+1)+" of "+sl.n)+" · "+(A?"Avatar":"team "+tm.bn.length+"/3");
  $("sbar").textContent=A?"Choose your Avatar":"Choose your team";
- $("s2pc").style.display=$("s2md").style.display=(sl.k===0&&A)?"flex":"none";
+ $("s2pc").style.display=$("s2md").style.display=(!ONL&&sl.k===0&&A)?"flex":"none";
  const fe=elOf(sl.focus),fi=CHARS.find(c=>c.e===fe&&c.k===(A?"a":"b"));
  $("prev").style.background="linear-gradient(135deg,"+RW[fe][0]+","+RW[fe][1]+")";
  $("pvimg").innerHTML=A?(AVIMG[fe]?'<div class="avp"><img src="'+AVIMG[fe]+'" alt=""></div>':'<div class="pva" style="background:linear-gradient(160deg,'+RW[fe][1]+','+RW[fe][0]+')">'+icon(fe)+crownSvg+'</div>'):'<img src="'+FACES[sl.focus]+'" alt="">';
@@ -292,17 +296,17 @@ function renderSel(m){
  }
  const sg=id=>id?'<div class="sl2" style="border-color:'+BCOL[elOf(id)]+'"><img src="'+FACES[id]+'" alt=""></div>':'<div class="sl2">?</div>';
  $("slots").innerHTML=A?'<div class="sl2" style="width:64px;border-color:'+(tm.av?BCOL[tm.av]:"#fff6")+'">'+(tm.av?(AVIMG[tm.av]?'<img src="'+AVIMG[tm.av]+'" alt="">':icon(tm.av)):"?")+'</div>':[0,1,2].map(j=>sg(tm.bn[j])).join("");
- const last=sl.ai||sl.k===sl.n-1,ok=A?!!tm.av:tm.bn.length===3;
+ const last=!ONL&&(sl.ai||sl.k===sl.n-1),ok=A?!!tm.av:tm.bn.length===3;
  $("sok").textContent=A?"Confirm Avatar":(last?"Start game":"Confirm team");$("sok").disabled=!ok;
- $("sback").textContent=(A&&sl.k===0)?"Home":"Back";$("sback").style.display="";
+ $("sback").textContent=ONL?(A?"Room":"Back"):(A&&sl.k===0)?"Home":"Back";$("sback").style.display="";
  $("smsg").textContent=m||(A?(tm.av?"Avatar chosen.":"Tap an element to choose your Avatar."):(ok?"Team ready.":"Pick "+(3-tm.bn.length)+" more character"+(3-tm.bn.length>1?"s":"")+", one per element."))}
 function openSel(){go("sel");resetTeams();renderSel();$("sel").scrollTop=0}
 document.querySelectorAll("#s2pc .b[data-n]").forEach(b=>b.onclick=()=>{document.querySelectorAll("#s2pc .b[data-n]").forEach(x=>x.classList.remove("sel"));b.classList.add("sel");sl.n=+b.dataset.n;resetTeams();renderSel()});
-$("sok").onclick=()=>{const tm=sl.teams[sl.k];
+$("sok").onclick=()=>{if(ONL)return onlSok();const tm=sl.teams[sl.k];
  if(sl.st==="a"){if(!tm.av)return;sl.st="b";sl.focus="fire-0"}
  else{if(tm.bn.length<3)return;if(sl.ai)return aiFill();if(sl.k<sl.n-1){sl.k++;sl.st="a";sl.focus="fire"}else return startGame()}
  renderSel();$("sel").scrollTop=0};
-$("sback").onclick=()=>{if(sl.st==="a"&&sl.k===0)return showHome();if(sl.st==="b")sl.st="a";else if(sl.k>0){sl.k--;sl.st="b"}renderSel();$("sel").scrollTop=0};
+$("sback").onclick=()=>{if(ONL)return onlSback();if(sl.st==="a"&&sl.k===0)return showHome();if(sl.st==="b")sl.st="a";else if(sl.k>0){sl.k--;sl.st="b"}renderSel();$("sel").scrollTop=0};
 $("rnd").onclick=()=>{const used=new Set(),pick=el=>{let i;do{i=Math.floor(Math.random()*4)}while(used.has(el+"-"+i));used.add(el+"-"+i);return el+"-"+i};
  const els=[...OA].sort(()=>Math.random()-.5);
  sl.teams=sl.teams.map((_,k)=>({av:els[k],bn:[]}));
@@ -406,10 +410,10 @@ async function elemFx(z,i){
  })})();
 let PROG={name:"Player",wins:0};try{const s=JSON.parse(localStorage.getItem("denied_prog")||"null");if(s)PROG={name:String(s.name||"Player").slice(0,14),wins:+s.wins||0}}catch(e){}
 const saveProg=()=>{try{localStorage.setItem("denied_prog",JSON.stringify(PROG))}catch(e){}};
-function go(id){["home","chars","howto"].forEach(k=>$(k).style.display=k===id?(k==="home"?"flex":"block"):"none");$("sel").style.display=id==="sel"?"flex":"none";$("app").classList.toggle("on",id==="app");["home","chars","howto"].forEach(k=>{if(k===id)$(k).scrollTop=0})}
+function go(id){["home","chars","howto","room"].forEach(k=>$(k).style.display=k===id?(k==="home"||k==="room"?"flex":"block"):"none");$("sel").style.display=id==="sel"?"flex":"none";$("app").classList.toggle("on",id==="app");["home","chars","howto","room"].forEach(k=>{if(k===id)$(k).scrollTop=0})}
 function refreshProfile(){const lv=Math.floor(PROG.wins/5),left=5-PROG.wins%5;$("hname").textContent=PROG.name;$("hlv").textContent="Lv. "+lv;$("hbar").style.width=(PROG.wins%5)*20+"%";$("hwn").textContent=left+" win"+(left>1?"s":"")+" to level "+(lv+1)}
-function showHome(){aiSet=new Set();go("home");refreshProfile()}
-function recordWin(p){if(!(sl.ai&&!aiSet.has(p)))return"";PROG.wins++;saveProg();return PROG.wins%5===0?"Level up! You are now level "+Math.floor(PROG.wins/5)+".":(PROG.wins%5)+" of 5 wins to the next level."}
+function showHome(){if(ONL&&!onlLeave())return;aiSet=new Set();go("home");refreshProfile()}
+function recordWin(p){if(ONL){if(p!==ONL.el)return""}else if(!(sl.ai&&!aiSet.has(p)))return"";PROG.wins++;saveProg();return PROG.wins%5===0?"Level up! You are now level "+Math.floor(PROG.wins/5)+".":(PROG.wins%5)+" of 5 wins to the next level."}
 function soon(title,body){$("soonT").textContent=title;$("soonB").innerHTML=body||"Coming soon.";$("soon").style.display="flex"}
 $("soonX").onclick=()=>{$("soon").style.display="none"};
 function openName(){$("nin").value=PROG.name;$("namem").style.display="flex";setTimeout(()=>$("nin").focus(),50)}

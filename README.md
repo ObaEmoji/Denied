@@ -2,8 +2,7 @@
 
 A board game where you protect your Avatar with a team of 3 fighters. If your Avatar falls, you lose.
 
-Right now it plays in the browser: you versus the AI, or pass-and-play on one phone.
-Online play with friends and voice chat are planned (see Roadmap).
+It plays in the browser: you versus the AI, pass-and-play on one phone, or online with 2 to 4 friends using a room code, with voice chat.
 
 ## Files
 
@@ -12,8 +11,9 @@ Online play with friends and voice chat are planned (see Roadmap).
 | `index.html` | The page: home screen, selection screens, board, menus |
 | `style.css` | All the styling and animations |
 | `game.js` | All the game rules, AI, effects and screens |
+| `online.js` | Online rooms, move syncing and voice chat (runs in the browser) |
 | `assets.js` | The artwork, packed as data (board, avatars, faces, homepage) |
-| `server.js` | A tiny web server that serves the game. Multiplayer will live here later |
+| `server.js` | The web server. Serves the game, hands out room codes and passes moves between players |
 | `package.json` | Tells Node how to start the server |
 | `render.yaml` | Optional: lets Render set the service up automatically |
 
@@ -29,7 +29,7 @@ Online play with friends and voice chat are planned (see Roadmap).
 
 1. Go to github.com, sign in, tap **+** then **New repository**. Name it `denied-game`, keep it **Public** or **Private**, and tap **Create repository**.
 2. On the new repo page, tap **uploading an existing file**.
-3. Choose all 8 files from this folder: `index.html`, `style.css`, `game.js`, `assets.js`, `server.js`, `package.json`, `render.yaml` and this `README.md`.
+3. Choose all 9 files from this folder: `index.html`, `style.css`, `game.js`, `online.js`, `assets.js`, `server.js`, `package.json`, `render.yaml` and this `README.md`.
 4. Tap **Commit changes**.
 
 ## Put it online with Render
@@ -41,6 +41,28 @@ Online play with friends and voice chat are planned (see Roadmap).
 
 Free Render services go to sleep after 15 minutes without traffic, so the first visit after a break can take about 30 seconds.
 
+## Play online with friends
+
+1. Everyone opens the game and taps **PLAY WITH FRIENDS**.
+2. One player taps **Create a room** and gets a 4-letter code. Tap **Share link** to send it, or tell your friends the code.
+3. Friends tap **PLAY WITH FRIENDS**, type the code and tap **Join room** (or just open the shared link).
+4. Everyone taps **Choose team**. Avatars and fighters already taken by a friend are greyed out.
+5. When 2 to 4 players have chosen teams, the host taps **Start game**.
+
+Each phone only sees its own dice and buttons. Dice results are the same on every phone because they all use one shared seed.
+If someone loses connection, the game waits up to 45 seconds for them to come back. After that they are out of the match.
+
+### Voice chat
+
+Tap **Join voice** in the room (or the mic button during the game) and allow the microphone. Voice goes straight between phones.
+Most connections work out of the box. If two friends can hear nobody, they are probably on strict mobile networks and need a relay (TURN) server.
+In Render, open your service, go to **Environment** and add `TURN_URL` (for example `turn:your-server:3478`), `TURN_USER` and `TURN_PASS`. Redeploy and voice will use it automatically.
+
+### Limits to know about
+
+- Rooms live in the server's memory. If Render restarts or puts the free service to sleep, open rooms are lost.
+- If you reload the page in the middle of a match you cannot rejoin that match.
+
 ## Updating the game
 
 Edit the files on GitHub (pencil icon) or upload new versions. Render redeploys by itself after each commit.
@@ -49,8 +71,8 @@ Edit the files on GitHub (pencil icon) or upload new versions. Render redeploys 
 
 - [x] Board, powers, Element Zones, AI, settings
 - [x] Homepage, characters, how to play
-- [ ] Online rooms with a code (WebSockets on the server)
-- [ ] Voice chat between friends (WebRTC)
+- [x] Online rooms with a code (WebSockets on the server)
+- [x] Voice chat between friends (WebRTC)
 - [ ] Sounds and music
 - [ ] Credits and achievements
 
