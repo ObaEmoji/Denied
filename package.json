@@ -1,0 +1,12 @@
+{
+  "name": "denied-game",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Denied - Simply Kings Game",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

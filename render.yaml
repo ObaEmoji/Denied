@@ -1,0 +1,10 @@
+# Optional: lets Render set the service up for you ("Blueprint").
+# You can also create the Web Service by hand, see README.md.
+services:
+  - type: web
+    name: denied-game
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /healthz
