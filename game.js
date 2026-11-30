@@ -116,7 +116,8 @@ const wallAt=i=>walls.find(w=>w.idx===i), typeOf=pc=>pc.i?TEAM[pc.p][pc.i-1]:nul
 const foes=(pc,i)=>pieces.filter(o=>!o.dead&&o.p!==pc.p&&o.pos===i);
 const out=p=>pieces.find(o=>o.p===p&&o.i===0).dead;
 function route(pc,n){const s=pc.pos<0?ALL[pc.p].start:pc.pos+1;return Array.from({length:n},(_,k)=>sq(s+k))}
-const canMove=pc=>!route(pc,roll).some(wallAt);
+const avOut=p=>{const a=pieces.find(o=>o.p===p&&o.i===0);return !!a&&a.pos>=0};
+const canMove=pc=>!(pc.i&&pc.pos<0&&!avOut(pc.p))&&!route(pc,roll).some(wallAt);
 function prange(pc,t){const p=pc.pos;if(p<0||!t)return[];
  if(t==="fire")return[1,2,3,4,5].map(k=>sq(p+k));if(t==="earth"){const s=wallSpot(pc);return s===null?[]:[s]}
  if(t==="metal"||t==="nature"){const s=trapSpot(pc);return s===null?[]:[s]}if(t==="lightning")return[1,2,3,4].map(k=>sq(p+k));
@@ -204,7 +205,7 @@ function pick(pc){
  if((phase!=="pick"&&phase!=="menu")||busy||pc.p!==cur()||pc.dead)return;
  const pw=roll===1||roll===6;
  if(phase==="menu"&&pc===chosen){if(!pw)doMove();return}
- if(!canMove(pc)&&!canPower(pc)){$("msg").textContent="That piece can’t move. A wall blocks it.";return}
+ if(!canMove(pc)&&!canPower(pc)){$("msg").textContent=pc.i&&pc.pos<0&&!avOut(pc.p)?"Your Avatar must come out of its base first.":"That piece can’t move. A wall blocks it.";return}
  chosen=pc;show(route(pc,roll),ALL[pc.p].color);phase="menu";ui();
  $("mMove").disabled=!canMove(pc);$("mPow").style.display=pw?"":"none";$("mPow").disabled=!canPower(pc);
  $("msg").textContent=pw?(canPower(pc)?"Move or use its power?":"No power now: "+powerWhy(pc)):"Tap Move, or tap another piece.";
