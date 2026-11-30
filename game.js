@@ -19,6 +19,9 @@ const ORDER={2:[0,2],3:[0,1,2],4:[0,1,2,3]};
 const NS="http://www.w3.org/2000/svg";
 let players,pieces,turn,roll,phase,chosen,busy,walls=[],lastList=[0,1,2,3],traps=[],skips={},aiSet=new Set(),aiRun=false,aiAct=false,ONL=null,rng=Math.random,remoteAct=false;
 const $=id=>document.getElementById(id);
+function S(n,...a){try{if(window.SFX&&SFX[n])SFX[n](...a)}catch(e){}}
+function VB(p){try{if(window.SFX)SFX.vib(p)}catch(e){}}
+const isMine=p=>ONL?p===ONL.el:!aiSet.has(p);
 const piecesG=$("pieces");
 
 function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
@@ -58,8 +61,8 @@ async function rollDice(){
  busy=true;ui();
  const b=diceEls[cur()].btn;b.classList.add("roll");
  const end=Date.now()+900*SF();
- while(Date.now()<end){setFace(b,1+Math.floor(Math.random()*6));await wait(80)}
- roll=1+Math.floor(rng()*6);setFace(b,roll);
+ while(Date.now()<end){setFace(b,1+Math.floor(Math.random()*6));S("tick");await wait(80)}
+ roll=1+Math.floor(rng()*6);setFace(b,roll);S("land",roll);if(isMine(cur()))VB(roll===1||roll===6?[14,40,14]:12);
  b.classList.remove("roll");busy=false;phase="pick";ui();checkStuck();
 }
 const IC={
@@ -94,7 +97,7 @@ function art(g,p,i){
  IC[kd].forEach(d=>el("path",{d},ic));
  if(av)el("polygon",{points:"-14,"+(-R+6)+" -17,"+(-R-8)+" -7,"+(-R-2)+" 0,"+(-R-13)+" 7,"+(-R-2)+" 17,"+(-R-8)+" 14,"+(-R+6),fill:"#ffc828",stroke:"#7a5000","stroke-width":2.5,"stroke-linejoin":"round"},br);
 }
-function hop(pc){const p=pc.g.querySelector(".pin");if(p)p.animate([{transform:"translateY(0)"},{transform:"translateY(-11px)"},{transform:"translateY(0)"}],{duration:170})}
+function hop(pc){S("step",pc.pos>=0&&PATH[pc.pos]?PATH[pc.pos][0]:null);const p=pc.g.querySelector(".pin");if(p)p.animate([{transform:"translateY(0)"},{transform:"translateY(-11px)"},{transform:"translateY(0)"}],{duration:170})}
 function lunge(pc,to){const p=pc.g.querySelector(".pin");if(!p)return Promise.resolve();const[x,y]=PATH[pc.pos],dx=(to[0]-x)*.35,dy=(to[1]-y)*.35;
  return p.animate([{transform:"translate(0,0) scale(1)"},{transform:"translate("+dx+"px,"+dy+"px) scale(1.18)",offset:.45},{transform:"translate(0,0) scale(1)"}],{duration:380}).finished}
 function buildDice(){
@@ -148,11 +151,11 @@ async function bolt(a,b){const[x1,y1]=PATH[a],[x2,y2]=PATH[b];
 function drawWall(w){const[x,y]=PATH[w.idx];const g=el("g",{},wallG);w.g=g;
  el("rect",{x:x-34,y:y-34,width:68,height:68,rx:8,fill:"#8b5a2b",stroke:"#4e3010","stroke-width":5},g);
  el("path",{d:`M${x-34} ${y} h68 M${x-12} ${y-34} v34 M${x+12} ${y} v34`,stroke:"#4e3010","stroke-width":4,fill:"none"},g);return g}
-async function raise(w){const g=drawWall(w);debris(w.idx);await tween(450,k=>{g.style.opacity=k;g.setAttribute("transform",`translate(0 ${(1-k)*40})`)})}
-async function crumble(w){await tween(400,k=>{w.g.style.opacity=1-k});w.g.remove()}
+async function raise(w){S("raise",PATH[w.idx][0]);const g=drawWall(w);debris(w.idx);await tween(450,k=>{g.style.opacity=k;g.setAttribute("transform",`translate(0 ${(1-k)*40})`)})}
+async function crumble(w){S("crumble",PATH[w.idx][0]);await tween(400,k=>{w.g.style.opacity=1-k});w.g.remove()}
 async function block(i){const w={idx:i};await raise(w);await wait(350);await crumble(w)}
 async function slideBack(o,n){for(let k=0;k<n;k++){o.pos=sq(o.pos-1);place(o);await wait(100)}}
-function kill(o){o.dead=true;o.pos=-1;place(o)}
+function kill(o){S("capture",o.pos>=0&&PATH[o.pos]?PATH[o.pos][0]:null);if(isMine(o.p))VB([50,30,90]);else if(isMine(cur()))VB(25);o.dead=true;o.pos=-1;place(o)}
 function back(a,from){a.pos=from;place(a)}
 function earthSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos+k);if(wallAt(i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
 function wallSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos-k);if(wallAt(i))return null;if(pieces.some(o=>!o.dead&&o.p!==pc.p&&o.pos===i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
@@ -163,7 +166,7 @@ function powerWhy(pc){const l=powersOf(pc);if(!l.length)return"the Avatar has no
 async function sparks(i,col,n=7,up=70){const[x,y]=PATH[i];await Promise.all(Array.from({length:n},(_,k)=>{const dx=(k-(n-1)/2)*11,c=el("circle",{cx:x+dx,cy:y+15,r:6,fill:col},fxG);
  return wait(k*60).then(()=>tween(600,u=>{c.setAttribute("cy",y+15-up*u);c.setAttribute("fill-opacity",1-u)})).then(()=>c.remove())}))}
 async function healWater(i){await Promise.all([ring(i,"#4fc3f7",600,100),wait(180).then(()=>ring(i,"#81d4fa",600,100)),wait(360).then(()=>ring(i,"#b3e5fc",600,100)),sparks(i,"#4fc3f7")])}
-async function healNature(i){const[x,y]=PATH[i];await Promise.all([ring(i,"#66bb6a",600,100),wait(200).then(()=>ring(i,"#a5d6a7",600,100)),
+async function healNature(i){const[x,y]=PATH[i];S("heal","nature",x);await Promise.all([ring(i,"#66bb6a",600,100),wait(200).then(()=>ring(i,"#a5d6a7",600,100)),
  ...Array.from({length:6},(_,k)=>{const a=k*1.05,l=el("ellipse",{cx:x,cy:y,rx:11,ry:5,fill:"#66bb6a"},fxG);
   return tween(700,u=>{const r=15+55*u;l.setAttribute("cx",x+Math.cos(a)*r);l.setAttribute("cy",y+Math.sin(a)*r-30*u);l.setAttribute("transform",`rotate(${u*240} ${x+Math.cos(a)*r} ${y+Math.sin(a)*r-30*u})`);l.setAttribute("fill-opacity",1-u)}).then(()=>l.remove())})])}
 function trapG(i){const[x,y]=PATH[i],g=el("g",{},wallG);
@@ -171,31 +174,31 @@ function trapG(i){const[x,y]=PATH[i],g=el("g",{},wallG);
  el("path",{d:`M${x-22} ${y} L${x} ${y-22} L${x+22} ${y} L${x} ${y+22}Z`,fill:"#374151",stroke:"#e5e7eb","stroke-width":3},g);return g}
 async function metalTrap(i){const[x,y]=PATH[i],g=trapG(i);
  await tween(350,k=>{g.style.opacity=k;g.setAttribute("transform",`translate(${x} ${y}) scale(${2-k}) translate(${-x} ${-y})`)});
- await Promise.all([ring(i,"#e5e7eb",350,70),sparks(i,"#cbd5e1",5,40)]);return g}
-async function vinePlace(i){const[x,y]=PATH[i],g=el("g",{},wallG);
+ S("clang",x);await Promise.all([ring(i,"#e5e7eb",350,70),sparks(i,"#cbd5e1",5,40)]);return g}
+async function vinePlace(i){const[x,y]=PATH[i],g=el("g",{},wallG);S("vine",x);
  const ps=[[-30,30,-8,-30],[30,30,8,-30],[0,34,0,-34]].map(([ax,ay,bx,by])=>el("path",{d:`M${x+ax} ${y+ay} Q${x+ax*-1} ${y} ${x+bx} ${y+by}`,fill:"none",stroke:"#2e7d32","stroke-width":8,"stroke-linecap":"round",pathLength:1,"stroke-dasharray":1,"stroke-dashoffset":1},g));
  await tween(600,k=>ps.forEach(p=>p.setAttribute("stroke-dashoffset",1-k)));return g}
-async function vinePull(o,n=3){const[x,y]=PATH[o.pos],c=el("circle",{cx:x,cy:y,r:50,fill:"none",stroke:"#2e7d32","stroke-width":10,"stroke-dasharray":"14 8"},fxG);
+async function vinePull(o,n=3){S("vinePull");const[x,y]=PATH[o.pos],c=el("circle",{cx:x,cy:y,r:50,fill:"none",stroke:"#2e7d32","stroke-width":10,"stroke-dasharray":"14 8"},fxG);
  await tween(400,k=>{c.setAttribute("r",50-22*k);c.setAttribute("stroke-opacity",.4+.6*k)});await slideBack(o,n);c.remove()}
 async function attack(att,av,from){
  const i=av.pos,D=pieces.filter(o=>o.p===av.p&&!o.dead&&o.i&&o.pos>=0&&dist(o.pos,i)<=3),has=t=>D.some(o=>typeOf(o)===t);
- const r6=()=>{const n=1+Math.floor(rng()*6);return[n,n===1||n===6]};
- await say("The "+ALL[av.p].name+" Avatar is under attack!");
+ const r6=()=>{const n=1+Math.floor(rng()*6),ok=n===1||n===6;S(ok?"good":"bad");return[n,ok]};
+ S("alarm");if(isMine(av.p))VB([90,50,90,50,180]);await say("The "+ALL[av.p].name+" Avatar is under attack!");
  if(has("earth")){const[n,ok]=r6();await say("Earth block roll: "+n+(ok?". Blocked!":". Failed."),500);if(ok){await block(i);back(att,from);return}}
  if(has("air")){const[n,ok]=r6();await say("Air push roll: "+n+(ok?". Pushed back!":". Failed."),500);if(ok){await whirl(i);await slideBack(att,5);return}}
  if(has("water")||has("nature")){const[n,ok]=r6();await say("Heal roll: "+n+(ok?". Healed!":". Failed."),500);
   if(ok){await(has("water")?healWater(i):healNature(i));back(att,from);return}}
  pieces.filter(o=>o.p===av.p).forEach(o=>{o.dead=true;o.pos=-1;place(o);o.g.style.display="none"});
- await say("The "+ALL[av.p].name+" Avatar fell.",1000);
+ S("fall");if(isMine(av.p))VB(420);await say("The "+ALL[av.p].name+" Avatar fell.",1000);
  const left=players.filter(p=>!out(p));
- if(left.length===1){{const inf=recordWin(left[0]);$("wt").innerHTML=(ONL?onlName(left[0]):ALL[left[0]].name)+" wins!"+(inf?"<br><small style=\"font-size:14px;font-weight:600\">"+inf+"</small>":"")}$("win").style.display="flex";phase="over";return"over"}
+ if(left.length===1){{const inf=recordWin(left[0]);$("wt").innerHTML=(ONL?onlName(left[0]):ALL[left[0]].name)+" wins!"+(inf?"<br><small style=\"font-size:14px;font-weight:600\">"+inf+"</small>":"")}$("win").style.display="flex";phase="over";S(isMine(left[0])?"win":"lose");if(isMine(left[0]))VB([60,50,60,50,260]);return"over"}
 }
 function endTurn(){
  walls.filter(w=>w.owner===cur()).forEach(w=>{if(w.fresh)w.fresh=false;else w.left--});
  walls.filter(w=>w.left<=0).forEach(crumble);walls=walls.filter(w=>w.left>0);
  turn=(turn+1)%players.length;const sk=[];
  while(out(cur())||skips[cur()]>0){if(!out(cur())){skips[cur()]--;sk.push(ALL[cur()].name)}turn=(turn+1)%players.length}
- phase="roll";busy=false;hlG.innerHTML="";ui();aiKick();
+ phase="roll";busy=false;hlG.innerHTML="";ui();aiKick();if(isMine(cur())&&(ONL||aiSet.size)){S("turn");VB(25)}
  if(sk.length)$("msg").textContent=sk.join(", ")+" misses a turn. "+ALL[cur()].name+", tap your dice."}
 async function checkStuck(){
  if(!pieces.some(o=>o.p===cur()&&!o.dead&&(canMove(o)||canPower(o)))){busy=true;await say("No move possible. Turn passes.",1100);endTurn()}}
@@ -206,7 +209,7 @@ function pick(pc){
  const pw=roll===1||roll===6;
  if(phase==="menu"&&pc===chosen){if(!pw)doMove();return}
  if(!canMove(pc)&&!canPower(pc)){$("msg").textContent=pc.i&&pc.pos<0&&!avOut(pc.p)?"Your Avatar must come out of its base first.":"That piece can’t move. A wall blocks it.";return}
- chosen=pc;show(route(pc,roll),ALL[pc.p].color);phase="menu";ui();
+ if(!aiAct)S("select");chosen=pc;show(route(pc,roll),ALL[pc.p].color);phase="menu";ui();
  $("mMove").disabled=!canMove(pc);$("mPow").style.display=pw?"":"none";$("mPow").disabled=!canPower(pc);
  $("msg").textContent=pw?(canPower(pc)?"Move or use its power?":"No power now: "+powerWhy(pc)):"Tap Move, or tap another piece.";
 }
@@ -225,10 +228,10 @@ async function doMove(){
  const newZ=[];
  for(let s=0;s<steps;s++){pc.pos=sq(pc.pos+1);place(pc);hop(pc);const z=pc.i===0&&ZONE[pc.pos];if(z&&!pc.zones.has(z)){pc.zones.add(z);newZ.push(z);ring(pc.pos,ZCOL[z],600,100);ui()}await wait(180)}
  for(const z of newZ){const msg=ALL[pc.p].name+" Avatar has learnt a new element: "+cap(z)+"!";banner(msg,ZCOL[z]);await Promise.all([elemFx(z,pc.pos),say(msg,1500)])}
- if(newZ.length&&pc.zones.size===4){pc.g.classList.add("full");banner(ALL[pc.p].name+" Avatar has learnt all four elements. Full Avatar!","#ffd54a");await Promise.all([sparks(pc.pos,"#ffd54a",9,90),ring(pc.pos,"#ffd54a",700,110),say("Full Avatar! All powers unlocked.",1500)])}
+ if(newZ.length&&pc.zones.size===4){pc.g.classList.add("full");S("full");if(isMine(pc.p))VB([30,40,30,40,120]);banner(ALL[pc.p].name+" Avatar has learnt all four elements. Full Avatar!","#ffd54a");await Promise.all([sparks(pc.pos,"#ffd54a",9,90),ring(pc.pos,"#ffd54a",700,110),say("Full Avatar! All powers unlocked.",1500)])}
  const tr=traps.find(x=>x.idx===pc.pos&&x.owner!==pc.p);
  if(tr){traps=traps.filter(x=>x!==tr);
-  if(tr.kind==="metal"){await ring(tr.idx,"#e5e7eb",350,70);tr.g.remove();skips[pc.p]=(skips[pc.p]||0)+1;await say(ALL[pc.p].name+" hit a metal trap and misses the next turn.",1100)}
+  if(tr.kind==="metal"){S("clang",PATH[tr.idx][0]);if(isMine(pc.p))VB([70,40,70]);await ring(tr.idx,"#e5e7eb",350,70);tr.g.remove();skips[pc.p]=(skips[pc.p]||0)+1;await say(ALL[pc.p].name+" hit a metal trap and misses the next turn.",1100)}
   else{await vinePull(pc,3);tr.g.remove();await say(ALL[pc.p].name+" was pulled back 3 squares by vines.",1100);endTurn();return}}
  const here=foes(pc,pc.pos),gone=here.filter(o=>o.i),av=here.find(o=>!o.i);
  gone.forEach(kill);if(gone.length)await say("Captured "+gone.length+" fighter"+(gone.length>1?"s":"")+".",700);
@@ -236,7 +239,7 @@ async function doMove(){
  endTurn()}
 async function usePower(pc,t){
  if(ONL&&!remoteAct){if(cur()!==ONL.el)return;ONL.send({a:"power",p:pc.p,i:pc.i,t})}
- busy=true;phase="moving";ui();show(prange(pc,t),ALL[pc.p].color);await wait(500);hlG.innerHTML="";
+ busy=true;phase="moving";ui();show(prange(pc,t),ALL[pc.p].color);S("power",PATH[pc.pos][0]);if(isMine(pc.p))VB(30);await wait(500);hlG.innerHTML="";
  const p=pc.pos;await lunge(pc,PATH[sq(p+(t==="earth"?-1:1))]);
  if(t==="fire"){const o=rangeTarget(pc,5);await fireball(p,o.pos);kill(o)}
  if(t==="lightning"){const o=rangeTarget(pc,4);await bolt(p,o.pos);kill(o)}
@@ -319,7 +322,7 @@ function startGame(){
  sl.teams.forEach(x=>{const e=EI[x.av];TEAM[e]=x.bn.map(elOf);TFACE[e]=x.bn.slice();if(AVIMG[x.av])diceEls[e].th.src=AVIMG[x.av]});
  diceEls.forEach((d,k)=>d.th.style.display=(list.includes(k)&&AVIMG[ALL[k].name.toLowerCase()])?"block":"none");
  diceEls.forEach((d,k)=>{d.wrap.querySelector("span").textContent=ALL[k].name+(aiSet.has(k)?" · AI":"")});
- go("app");init(list)}
+ S("start");go("app");init(list)}
 document.querySelectorAll("#s2md .b").forEach(b=>b.onclick=()=>{document.querySelectorAll("#s2md .b").forEach(x=>x.classList.remove("sel"));b.classList.add("sel");sl.ai=b.dataset.m==="ai";renderSel()});
 function aiFill(){
  const used=new Set(sl.teams[0].bn);
@@ -368,38 +371,41 @@ async function aiTurn(){
   pick(a.pc);await wait(650);if(phase!=="menu")return;
   if(a.power)await usePower(a.pc,a.power);else await doMove()}
  finally{aiRun=false;aiAct=false}}
-let SET={speed:1,diff:1};try{const s=JSON.parse(localStorage.getItem("denied_set")||"null");if(s)SET={speed:+s.speed||0,diff:+s.diff||0}}catch(e){}
-function saveSet(){try{localStorage.setItem("denied_set",JSON.stringify(SET))}catch(e){}}
-function syncSet(){document.querySelectorAll("#sgSpd .b").forEach(b=>b.classList.toggle("sel",+b.dataset.v===SET.speed));document.querySelectorAll("#sgDif .b").forEach(b=>b.classList.toggle("sel",+b.dataset.v===SET.diff))}
+let SET={speed:1,diff:1,snd:1,vib:1,vol:1};try{const s=JSON.parse(localStorage.getItem("denied_set")||"null");if(s)SET={speed:+s.speed||0,diff:+s.diff||0,snd:s.snd===0?0:1,vib:s.vib===0?0:1,vol:s.vol==null?1:Math.max(0,Math.min(2,+s.vol||0))}}catch(e){}
+function saveSet(){try{localStorage.setItem("denied_set",JSON.stringify(SET))}catch(e){}try{if(window.SFX)SFX.reload()}catch(e){}}
+function syncSet(){document.querySelectorAll("#sgSpd .b").forEach(b=>b.classList.toggle("sel",+b.dataset.v===SET.speed));document.querySelectorAll("#sgDif .b").forEach(b=>b.classList.toggle("sel",+b.dataset.v===SET.diff));document.querySelectorAll("#sgSnd .b").forEach(b=>b.classList.toggle("sel",+b.dataset.v===SET.snd));document.querySelectorAll("#sgVol .b").forEach(b=>b.classList.toggle("sel",+b.dataset.v===SET.vol));document.querySelectorAll("#sgVib .b").forEach(b=>b.classList.toggle("sel",+b.dataset.v===SET.vib))}
 document.querySelectorAll("#sgSpd .b").forEach(b=>b.onclick=()=>{SET.speed=+b.dataset.v;saveSet();syncSet()});
 document.querySelectorAll("#sgDif .b").forEach(b=>b.onclick=()=>{SET.diff=+b.dataset.v;saveSet();syncSet()});
+document.querySelectorAll("#sgSnd .b").forEach(b=>b.onclick=()=>{SET.snd=+b.dataset.v;saveSet();syncSet();S("good")});
+document.querySelectorAll("#sgVol .b").forEach(b=>b.onclick=()=>{SET.vol=+b.dataset.v;saveSet();syncSet();S("land",6)});
+document.querySelectorAll("#sgVib .b").forEach(b=>b.onclick=()=>{SET.vib=+b.dataset.v;saveSet();syncSet();VB([40,40,40])});
 const openSet=()=>{syncSet();$("stm").style.display="flex"};
 $("setb1").onclick=openSet;$("setb2").onclick=openSet;$("stx").onclick=()=>{$("stm").style.display="none"};
 function banner(txt,col){const b=$("bn");b.textContent=txt;b.style.borderColor=col;b.classList.remove("show");void b.offsetWidth;b.classList.add("show")}
 function spine(a,b){const n=((b-a)%N+N)%N,pts=[];for(let k=0;k<=n;k++)pts.push(PATH[sq(a+k)]);return pts}
 function along(pts,k){const f=k*(pts.length-1),i=Math.min(pts.length-2,Math.floor(f)),u=f-i;return[pts[i][0]+(pts[i+1][0]-pts[i][0])*u,pts[i][1]+(pts[i+1][1]-pts[i][1])*u]}
-async function fireball(a,b){const pts=spine(a,b),c=el("circle",{r:19,fill:"#ff7a1a",stroke:"#ffd54a","stroke-width":6},fxG),core=el("circle",{r:8,fill:"#fff3b0"},fxG);
+async function fireball(a,b){S("fire",PATH[a][0],PATH[b][0],250+spine(a,b).length*110);const pts=spine(a,b),c=el("circle",{r:19,fill:"#ff7a1a",stroke:"#ffd54a","stroke-width":6},fxG),core=el("circle",{r:8,fill:"#fff3b0"},fxG);
  await tween(250+pts.length*110,k=>{const[x,y]=along(pts,k);[c,core].forEach(e=>{e.setAttribute("cx",x);e.setAttribute("cy",y)});c.setAttribute("r",18+Math.sin(k*60)*2.5);
   for(let q=0;q<2;q++){const s=el("circle",{cx:x+(Math.random()-.5)*14,cy:y+(Math.random()-.5)*14,r:11,fill:Math.random()<.5?"#ffb300":"#ff5a1f","fill-opacity":.75},fxG);tween(380,j=>{s.setAttribute("cy",y-18*j);s.setAttribute("r",11*(1-j));s.setAttribute("fill-opacity",.75*(1-j))}).then(()=>s.remove())}});
  c.remove();core.remove();await Promise.all([ring(b,"#ff5a1f",450,85),ring(b,"#ffd54a",350,55),sparks(b,"#ff7a1a",8,60)])}
-async function bolt(a,b){const pts=spine(a,b);
+async function bolt(a,b){S("bolt",PATH[b][0]);const pts=spine(a,b);
  for(let n=0;n<4;n++){let d="M"+pts[0][0]+" "+pts[0][1];
   for(let i=1;i<pts.length;i++){const q=pts[i-1],p=pts[i];for(let k=1;k<=4;k++){const u=k/4,j=k<4?30:0;d+=" L"+(q[0]+(p[0]-q[0])*u+(Math.random()-.5)*j)+" "+(q[1]+(p[1]-q[1])*u+(Math.random()-.5)*j)}}
   const g=el("path",{d,fill:"none",stroke:"#a855f7","stroke-width":18,"stroke-opacity":.45,"stroke-linejoin":"round"},fxG),h=el("path",{d,fill:"none",stroke:"#f3e8ff","stroke-width":7,"stroke-linejoin":"round"},fxG);
   await wait(75);g.remove();h.remove();await wait(40)}
  await Promise.all([ring(b,"#fff",300,75),sparks(b,"#d8b4fe",8,50)])}
-async function waterFlow(i,ms=1200){const[x,y]=PATH[i],ps=Array.from({length:34},(_,j)=>el("circle",{r:4+(j%3)*1.6,fill:["#4fc3f7","#2f7bff","#b3e5fc"][j%3]},fxG)),pool=el("ellipse",{cx:x,cy:y+24,rx:5,ry:2,fill:"#4fc3f7","fill-opacity":.45},fxG);
+async function waterFlow(i,ms=1200){S("water",PATH[i][0],ms);const[x,y]=PATH[i],ps=Array.from({length:34},(_,j)=>el("circle",{r:4+(j%3)*1.6,fill:["#4fc3f7","#2f7bff","#b3e5fc"][j%3]},fxG)),pool=el("ellipse",{cx:x,cy:y+24,rx:5,ry:2,fill:"#4fc3f7","fill-opacity":.45},fxG);
  await tween(ms,k=>{ps.forEach((c,j)=>{const a=j*.62+k*11,r=70-34*k+7*Math.sin(j+k*14);c.setAttribute("cx",x+Math.cos(a)*r);c.setAttribute("cy",y+24-k*58-j*1.1*(1-k)+Math.sin(a)*r*.32);c.setAttribute("fill-opacity",Math.min(1,(1-k)*2.2))});
   const e=Math.sin(Math.min(1,k*1.4)*Math.PI/2);pool.setAttribute("rx",5+60*e);pool.setAttribute("ry",2+17*e);pool.setAttribute("fill-opacity",.45*(1-k*.8))});
  ps.forEach(c=>c.remove());pool.remove();await ring(i,"#b3e5fc",350,80)}
-async function healWater(i){await waterFlow(i,1200)}
-async function whirl(i,ms=900,col="#ffffff"){const[x,y]=PATH[i],ps=[0,1,2,3].map(()=>el("path",{fill:"none",stroke:col,"stroke-width":5,"stroke-linecap":"round"},fxG));
+async function healWater(i){S("heal","water",PATH[i][0]);await waterFlow(i,1200)}
+async function whirl(i,ms=900,col="#ffffff"){S("whirl",PATH[i][0],ms);const[x,y]=PATH[i],ps=[0,1,2,3].map(()=>el("path",{fill:"none",stroke:col,"stroke-width":5,"stroke-linecap":"round"},fxG));
  await tween(ms,k=>ps.forEach((p,q)=>{let d="";for(let s=0;s<=18;s++){const u=s/18,a=q*1.57+u*7+k*10,r=6+52*u*(.5+k);d+=(s?" L":"M")+(x+Math.cos(a)*r)+" "+(y+Math.sin(a)*r*.38-u*34*k)}p.setAttribute("d",d);p.setAttribute("stroke-opacity",.85*(1-k*.7))}));
  ps.forEach(p=>p.remove())}
-async function debris(i){const[x,y]=PATH[i],ps=Array.from({length:10},(_,j)=>({e:el("rect",{width:6,height:6,fill:j%2?"#8b5a2b":"#a07040"},fxG),vx:(Math.random()-.5)*60,vy:-40-Math.random()*40}));
+async function debris(i){S("debris",PATH[i][0]);const[x,y]=PATH[i],ps=Array.from({length:10},(_,j)=>({e:el("rect",{width:6,height:6,fill:j%2?"#8b5a2b":"#a07040"},fxG),vx:(Math.random()-.5)*60,vy:-40-Math.random()*40}));
  await tween(650,k=>ps.forEach(p=>{p.e.setAttribute("x",x+p.vx*k);p.e.setAttribute("y",y+p.vy*k+80*k*k);p.e.setAttribute("opacity",1-k*.8)}));ps.forEach(p=>p.e.remove())}
-async function elemFx(z,i){
- if(z==="fire")await Promise.all([ring(i,"#ff5a1f",600,100),sparks(i,"#ff7a1a",10,80)]);
+async function elemFx(z,i){S("zone",z,PATH[i][0]);
+ if(z==="fire"){S("power",PATH[i][0]);await Promise.all([ring(i,"#ff5a1f",600,100),sparks(i,"#ff7a1a",10,80)])}
  else if(z==="water")await waterFlow(i,1100);
  else if(z==="air")await whirl(i,1100);
  else await Promise.all([debris(i),ring(i,"#9dff6a",600,100)])}

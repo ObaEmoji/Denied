@@ -198,3 +198,5 @@ button.sel{background:var(--ink);color:var(--bg)}
 .rp u{text-decoration:none;width:18px;flex:none;text-align:center}
 #rmsg{text-align:center;font-size:13px;color:var(--mute)}
 #rstart:disabled,#rteam:disabled{opacity:.4}
+
+#stm .card{max-height:92vh;overflow:auto}

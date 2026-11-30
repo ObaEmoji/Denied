@@ -18,6 +18,7 @@ const FILES = {
   "/style.css": "style.css",
   "/game.js": "game.js",
   "/online.js": "online.js",
+  "/sound.js": "sound.js",
   "/assets.js": "assets.js",
 };
 const TYPES = {

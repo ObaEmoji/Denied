@@ -38,7 +38,7 @@
     if (!ONL || leaving || ONL.recon) return;
     ONL.recon = true;
     ONL.reconSince = Date.now();
-    banner("Connection lost. Reconnecting…", "#ff5a1f");
+    banner("Connection lost. Reconnecting…", "#ff5a1f"); S("bad");
     tryRecon();
   }
   async function tryRecon() {
@@ -58,7 +58,7 @@
           ONL.recon = false;
           while (outbox.length && ws && ws.readyState === 1) ws.send(outbox.shift());
           if (V.on) sendRaw({ t: "voice", on: true });
-          banner("Reconnected", "#43a047");
+          banner("Reconnected", "#43a047"); S("good");
           return;
         }
         ONL = { code: m.code, slot: m.slot, token: m.token, name: PROG.name, host: false, el: null, seats: null,
@@ -68,8 +68,10 @@
         $("onm").style.display = "none";
         showRoom();
         break;
-      case "room":
+      case "room": {
+        const prev = room ? room.players.length : 0;
         room = m;
+        if (ONL && prev && m.players.length > prev) S("join"); else if (ONL && prev && m.players.length < prev) S("leave");
         if (!ONL) return;
         ONL.host = m.host === ONL.slot;
         for (let i = 0; i < 4; i++) {
@@ -82,6 +84,7 @@
         if (shown("sel")) renderSel();
         syncVoice();
         break;
+      }
       case "start": startOnline(m); break;
       case "act": queue.push(Object.assign({}, m.d, { from: m.from })); break;
       case "left": queue.push({ a: "left", slot: m.slot, name: m.name }); break;
@@ -241,6 +244,7 @@
     const inf = recordWin(el);
     $("wt").innerHTML = onlName(el) + " wins!" + (inf ? '<br><small style="font-size:14px;font-weight:600">' + inf + "</small>" : "");
     $("win").style.display = "flex"; phase = "over"; busy = false; ui();
+    S(el === ONL.el ? "win" : "lose"); if (el === ONL.el) VB([60, 50, 60, 50, 260]);
   }
   function handleLeft(s) {
     s.left = true;
@@ -326,7 +330,7 @@
     } catch (e) {
       flash("Microphone blocked. Allow the mic for this site in your browser settings, then try again."); return;
     }
-    V.on = true; V.muted = false;
+    V.on = true; V.muted = false; S("good");
     sendRaw({ t: "voice", on: true });
     refreshVoiceUI();
     syncVoice();
