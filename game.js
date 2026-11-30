@@ -118,7 +118,7 @@ const out=p=>pieces.find(o=>o.p===p&&o.i===0).dead;
 function route(pc,n){const s=pc.pos<0?ALL[pc.p].start:pc.pos+1;return Array.from({length:n},(_,k)=>sq(s+k))}
 const canMove=pc=>!route(pc,roll).some(wallAt);
 function prange(pc,t){const p=pc.pos;if(p<0||!t)return[];
- if(t==="fire")return[1,2,3,4,5].map(k=>sq(p+k));if(t==="earth"){const s=earthSpot(pc);return s===null?[]:[s]}
+ if(t==="fire")return[1,2,3,4,5].map(k=>sq(p+k));if(t==="earth"){const s=wallSpot(pc);return s===null?[]:[s]}
  if(t==="metal"||t==="nature"){const s=trapSpot(pc);return s===null?[]:[s]}if(t==="lightning")return[1,2,3,4].map(k=>sq(p+k));
  if(t==="air")return[1,2,3].map(k=>sq(p+k));return[]}
 function airTarget(pc){for(const i of prange(pc,"air")){if(wallAt(i))return null;const f=foes(pc,i);if(f.length)return f[0]}return null}
@@ -126,7 +126,7 @@ function rangeTarget(pc,n){for(let k=1;k<=n;k++){const i=sq(pc.pos+k);if(wallAt(
 function usable(pc,t){const p=pc.pos;
  if(t==="fire")return!!rangeTarget(pc,5);
  if(t==="lightning")return!!rangeTarget(pc,4);
- if(t==="earth")return earthSpot(pc)!==null;
+ if(t==="earth")return wallSpot(pc)!==null;
  if(t==="air")return!!airTarget(pc);if(t==="metal"||t==="nature")return trapSpot(pc)!==null;return false}
 const ZONE={3:"fire",14:"water",25:"air",36:"earth"},ZCOL={fire:"#ff5a1f",water:"#4fc3f7",air:"#f5b400",earth:"#43a047"};
 function powersOf(pc){if(pc.i)return[typeOf(pc)];const z=pc.zones,l=["fire","earth","air"].filter(e=>z.has(e));if(z.size===4)l.push("lightning","metal","nature");return l}
@@ -154,9 +154,10 @@ async function slideBack(o,n){for(let k=0;k<n;k++){o.pos=sq(o.pos-1);place(o);aw
 function kill(o){o.dead=true;o.pos=-1;place(o)}
 function back(a,from){a.pos=from;place(a)}
 function earthSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos+k);if(wallAt(i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
+function wallSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos-k);if(wallAt(i))return null;if(pieces.some(o=>!o.dead&&o.p!==pc.p&&o.pos===i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
 function trapSpot(pc){return earthSpot(pc)}
 function powerWhy(pc){const l=powersOf(pc);if(!l.length)return"the Avatar has no power yet. Visit the Element Zones.";const t=l[0];if(pc.pos<0)return"move this piece onto the board first.";
- if(t==="earth")return"no free square within 3 ahead for a wall.";if(t==="metal"||t==="nature")return"no free square within 3 ahead for a trap.";if(t==="air")return"no enemy within 3 squares ahead.";
+ if(t==="earth")return"no free square behind it for a wall, or an enemy is right behind it.";if(t==="metal"||t==="nature")return"no free square within 3 ahead for a trap.";if(t==="air")return"no enemy within 3 squares ahead.";
  if(t==="fire"||t==="lightning")return"no enemy fighter in range.";return"that power isn’t switched on yet."}
 async function sparks(i,col,n=7,up=70){const[x,y]=PATH[i];await Promise.all(Array.from({length:n},(_,k)=>{const dx=(k-(n-1)/2)*11,c=el("circle",{cx:x+dx,cy:y+15,r:6,fill:col},fxG);
  return wait(k*60).then(()=>tween(600,u=>{c.setAttribute("cy",y+15-up*u);c.setAttribute("fill-opacity",1-u)})).then(()=>c.remove())}))}
@@ -235,10 +236,10 @@ async function doMove(){
 async function usePower(pc,t){
  if(ONL&&!remoteAct){if(cur()!==ONL.el)return;ONL.send({a:"power",p:pc.p,i:pc.i,t})}
  busy=true;phase="moving";ui();show(prange(pc,t),ALL[pc.p].color);await wait(500);hlG.innerHTML="";
- const p=pc.pos;await lunge(pc,PATH[sq(p+1)]);
+ const p=pc.pos;await lunge(pc,PATH[sq(p+(t==="earth"?-1:1))]);
  if(t==="fire"){const o=rangeTarget(pc,5);await fireball(p,o.pos);kill(o)}
  if(t==="lightning"){const o=rangeTarget(pc,4);await bolt(p,o.pos);kill(o)}
- if(t==="earth"){const w={idx:earthSpot(pc),owner:cur(),left:3,fresh:true};walls.push(w);await raise(w)}
+ if(t==="earth"){const w={idx:wallSpot(pc),owner:cur(),left:3,fresh:true};walls.push(w);await raise(w)}
  if(t==="metal"||t==="nature"){const i=trapSpot(pc),tr={idx:i,owner:pc.p,kind:t};tr.g=await(t==="metal"?metalTrap(i):vinePlace(i));traps.push(tr)}
  if(t==="air"){const o=airTarget(pc);await whirl(o.pos);await slideBack(o,5)}
  endTurn()}
@@ -249,7 +250,7 @@ const EI={fire:0,water:1,air:2,earth:3};
 const AD="Starts with one element and no power. Visit all four Element Zones to become the Full Avatar. If he falls, you lose.";
 const BEND=[["water","Healer","Saves the Avatar when he’s attacked, if within 3 squares. Needs a 1 or 6 on the heal roll."],
 ["air","Pusher","Pushes an enemy back 5 squares. Also guards the Avatar from within 3 squares."],
-["earth","Blocker","Raises a wall that stops every piece for 3 turns. Also blocks attacks on the Avatar."],
+["earth","Blocker","Raises a wall right behind it that stops every piece for 3 turns, so attacks from behind hit the wall. Also blocks attacks on the Avatar."],
 ["fire","Killer","Burns an enemy fighter up to 5 squares ahead."],
 ["lightning","Killer","Strikes an enemy fighter up to 4 squares ahead."],
 ["metal","Trapper","Places a metal trap. The next enemy to land there misses a turn."],
