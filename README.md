@@ -11,7 +11,6 @@ It plays in the browser: you versus the AI, pass-and-play on one phone, or onlin
 | `index.html` | The page: home screen, selection screens, board, menus |
 | `style.css` | All the styling and animations |
 | `game.js` | All the game rules, AI, effects and screens |
-| `sound.js` | All the sound effects and phone vibration, generated live in the browser (no audio files) |
 | `online.js` | Online rooms, move syncing and voice chat (runs in the browser) |
 | `assets.js` | The artwork, packed as data (board, avatars, faces, homepage) |
 | `server.js` | The web server. Serves the game, hands out room codes and passes moves between players |
@@ -30,7 +29,7 @@ It plays in the browser: you versus the AI, pass-and-play on one phone, or onlin
 
 1. Go to github.com, sign in, tap **+** then **New repository**. Name it `denied-game`, keep it **Public** or **Private**, and tap **Create repository**.
 2. On the new repo page, tap **uploading an existing file**.
-3. Choose all 10 files from this folder: `index.html`, `style.css`, `game.js`, `online.js`, `sound.js`, `assets.js`, `server.js`, `package.json`, `render.yaml` and this `README.md`.
+3. Choose all 9 files from this folder: `index.html`, `style.css`, `game.js`, `online.js`, `assets.js`, `server.js`, `package.json`, `render.yaml` and this `README.md`.
 4. Tap **Commit changes**.
 
 ## Put it online with Render
@@ -52,6 +51,7 @@ Free Render services go to sleep after 15 minutes without traffic, so the first 
 
 Each phone only sees its own dice and buttons. Dice results are the same on every phone because they all use one shared seed.
 If someone loses connection, the game waits up to 45 seconds for them to come back. After that they are out of the match.
+If your Avatar falls in an online match you are out, but you keep watching the game and stay in the voice chat.
 
 ### Voice chat
 

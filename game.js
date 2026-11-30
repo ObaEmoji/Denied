@@ -26,7 +26,7 @@ const piecesG=$("pieces");
 
 function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
 function xy(pc){return pc.pos<0?ALL[pc.p].base[pc.i]:PATH[pc.pos]}
-function place(pc){const [x,y]=xy(pc);pc.g.style.transform=`translate(${x}px,${y}px)`;pc.g.style.opacity=pc.dead?.25:1}
+function place(pc){const [x,y]=xy(pc);pc.g.style.transform=`translate(${x}px,${y}px)`;pc.g.style.opacity=pc.dead?.25:pc.down?.45:1}
 
 function init(list){
  players=list;pieces=[];piecesG.innerHTML="";turn=0;roll=0;phase="roll";busy=false;walls=[];traps=[];skips={};lastList=list;["hlG","wallG","fxG"].forEach(k=>$(k).innerHTML="");$("win").style.display="none";
@@ -48,8 +48,8 @@ function ui(){
  $("menu").style.display=phase==="menu"&&!aiSet.has(cur())&&(!ONL||cur()===ONL.el)?"flex":"none";$("pchoice").style.display=phase==="choose"?"flex":"none";
  pieces.forEach(pc=>pc.g.classList.toggle("sel",(phase==="menu"||phase==="choose")&&pc===chosen));
  pieces.forEach(pc=>pc.g.classList.toggle("hl",(phase==="pick"||phase==="menu")&&pc.p===cur()&&!pc.dead&&!aiSet.has(cur())&&(!ONL||cur()===ONL.el)&&(canMove(pc)||canPower(pc))));
- if(phase==="roll")$("msg").textContent=ONL?(cur()===ONL.el?"Your turn. Tap your dice.":onlName(cur())+" is rolling…"):aiSet.has(cur())?ALL[cur()].name+" (AI) is thinking…":ALL[cur()].name+", tap your dice.";
- if(phase==="pick")$("msg").textContent=(ONL&&cur()!==ONL.el)?onlName(cur())+" rolled "+roll+".":"Rolled "+roll+". Tap one of your pieces.";
+ if(phase==="roll")$("msg").textContent=ONL?(out(ONL.el)?"You are out. Watching "+onlName(cur())+" roll…":cur()===ONL.el?"Your turn. Tap your dice.":onlName(cur())+" is rolling…"):aiSet.has(cur())?ALL[cur()].name+" (AI) is thinking…":ALL[cur()].name+", tap your dice.";
+ if(phase==="pick")$("msg").textContent=(ONL&&cur()!==ONL.el)?(out(ONL.el)?"You are out. ":"")+onlName(cur())+" rolled "+roll+".":"Rolled "+roll+". Tap one of your pieces.";
 }
 const diceEls=[];
 function setFace(b,n){b.classList.toggle("idle",!n);if(!n){b.textContent="🎲";return}
@@ -62,7 +62,7 @@ async function rollDice(){
  const b=diceEls[cur()].btn;b.classList.add("roll");
  const end=Date.now()+900*SF();
  while(Date.now()<end){setFace(b,1+Math.floor(Math.random()*6));S("tick");await wait(80)}
- roll=1+Math.floor(rng()*6);setFace(b,roll);S("land",roll);if(isMine(cur()))VB(roll===1||roll===6?[14,40,14]:12);
+ roll=1+Math.floor(rng()*6);setFace(b,roll);S("land",roll);if(isMine(cur()))VB(roll===1?[14,40,14]:12);
  b.classList.remove("roll");busy=false;phase="pick";ui();checkStuck();
 }
 const IC={
@@ -120,21 +120,22 @@ const foes=(pc,i)=>pieces.filter(o=>!o.dead&&o.p!==pc.p&&o.pos===i);
 const out=p=>pieces.find(o=>o.p===p&&o.i===0).dead;
 function route(pc,n){const s=pc.pos<0?ALL[pc.p].start:pc.pos+1;return Array.from({length:n},(_,k)=>sq(s+k))}
 const avOut=p=>{const a=pieces.find(o=>o.p===p&&o.i===0);return !!a&&a.pos>=0};
-const canMove=pc=>!(pc.i&&pc.pos<0&&!avOut(pc.p))&&!route(pc,roll).some(wallAt);
+const canMove=pc=>!(pc.i&&pc.pos<0&&(!avOut(pc.p)||(pc.down&&roll!==6)))&&!route(pc,roll).some(wallAt);
 function prange(pc,t){const p=pc.pos;if(p<0||!t)return[];
- if(t==="fire")return[1,2,3,4,5].map(k=>sq(p+k));if(t==="earth"){const s=wallSpot(pc);return s===null?[]:[s]}
- if(t==="metal"||t==="nature"){const s=trapSpot(pc);return s===null?[]:[s]}if(t==="lightning")return[1,2,3,4].map(k=>sq(p+k));
- if(t==="air")return[1,2,3].map(k=>sq(p+k));return[]}
+ if(t==="fire")return[1,2,3,4,5,6].map(k=>sq(p+k));if(t==="earth"){const s=wallSpot(pc);return s===null?[]:[s]}
+ if(t==="metal"||t==="nature"){const s=trapSpot(pc);return s===null?[]:[s]}if(t==="lightning")return[1,2,3,4,5,6].map(k=>sq(p+k));
+ if(t==="air")return[1,2,3,4,5,6].map(k=>sq(p+k));return[]}
 function airTarget(pc){for(const i of prange(pc,"air")){if(wallAt(i))return null;const f=foes(pc,i);if(f.length)return f[0]}return null}
 function rangeTarget(pc,n){for(let k=1;k<=n;k++){const i=sq(pc.pos+k);if(wallAt(i))return null;const f=foes(pc,i).find(o=>o.i);if(f)return f}return null}
-function usable(pc,t){const p=pc.pos;
- if(t==="fire")return!!rangeTarget(pc,5);
- if(t==="lightning")return!!rangeTarget(pc,4);
+const enemyNear=pc=>pieces.some(o=>!o.dead&&o.p!==pc.p&&o.pos>=0&&dist(o.pos,pc.pos)<=6);
+function usable(pc,t){const p=pc.pos;if(!enemyNear(pc))return false;
+ if(t==="fire")return!!rangeTarget(pc,6);
+ if(t==="lightning")return!!rangeTarget(pc,6);
  if(t==="earth")return wallSpot(pc)!==null;
  if(t==="air")return!!airTarget(pc);if(t==="metal"||t==="nature")return trapSpot(pc)!==null;return false}
 const ZONE={3:"fire",14:"water",25:"air",36:"earth"},ZCOL={fire:"#ff5a1f",water:"#4fc3f7",air:"#f5b400",earth:"#43a047"};
 function powersOf(pc){if(pc.i)return[typeOf(pc)];const z=pc.zones,l=["fire","earth","air"].filter(e=>z.has(e));if(z.size===4)l.push("lightning","metal","nature");return l}
-function canPower(pc){return(roll===1||roll===6)&&pc.pos>=0&&powersOf(pc).some(t=>usable(pc,t))}
+function canPower(pc){return roll===1&&pc.pos>=0&&powersOf(pc).some(t=>usable(pc,t))}
 function show(idx,col){hlG.innerHTML="";idx.forEach(i=>{const[x,y]=PATH[i];el("circle",{cx:x,cy:y,r:37,fill:col,"fill-opacity":.6,stroke:col,"stroke-width":5},hlG)})}
 async function say(m,ms=900){$("msg").textContent=m;await wait(ms)}
 async function ring(i,col,ms=500,r2=90){const[x,y]=PATH[i];const c=el("circle",{cx:x,cy:y,r:10,fill:"none",stroke:col,"stroke-width":8},fxG);
@@ -155,14 +156,14 @@ async function raise(w){S("raise",PATH[w.idx][0]);const g=drawWall(w);debris(w.i
 async function crumble(w){S("crumble",PATH[w.idx][0]);await tween(400,k=>{w.g.style.opacity=1-k});w.g.remove()}
 async function block(i){const w={idx:i};await raise(w);await wait(350);await crumble(w)}
 async function slideBack(o,n){for(let k=0;k<n;k++){o.pos=sq(o.pos-1);place(o);await wait(100)}}
-function kill(o){S("capture",o.pos>=0&&PATH[o.pos]?PATH[o.pos][0]:null);if(isMine(o.p))VB([50,30,90]);else if(isMine(cur()))VB(25);o.dead=true;o.pos=-1;place(o)}
+function kill(o){S("capture",o.pos>=0&&PATH[o.pos]?PATH[o.pos][0]:null);if(isMine(o.p))VB([50,30,90]);else if(isMine(cur()))VB(25);if(o.i){o.down=true;o.pos=-1}else{o.dead=true;o.pos=-1}place(o)}
 function back(a,from){a.pos=from;place(a)}
 function earthSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos+k);if(wallAt(i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
 function wallSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos-k);if(wallAt(i))return null;if(pieces.some(o=>!o.dead&&o.p!==pc.p&&o.pos===i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
 function trapSpot(pc){return earthSpot(pc)}
-function powerWhy(pc){const l=powersOf(pc);if(!l.length)return"the Avatar has no power yet. Visit the Element Zones.";const t=l[0];if(pc.pos<0)return"move this piece onto the board first.";
- if(t==="earth")return"no free square behind it for a wall, or an enemy is right behind it.";if(t==="metal"||t==="nature")return"no free square within 3 ahead for a trap.";if(t==="air")return"no enemy within 3 squares ahead.";
- if(t==="fire"||t==="lightning")return"no enemy fighter in range.";return"that power isn’t switched on yet."}
+function powerWhy(pc){const l=powersOf(pc);if(!l.length)return"the Avatar has no power yet. Visit the Element Zones.";const t=l[0];if(pc.pos<0)return"move this piece onto the board first.";if(!enemyNear(pc))return"no enemy within 6 squares.";
+ if(t==="earth")return"no free square behind it for a wall, or an enemy is right behind it.";if(t==="metal"||t==="nature")return"no free square within 3 ahead for a trap.";if(t==="air")return"no enemy within 6 squares ahead.";
+ if(t==="fire"||t==="lightning")return"no enemy fighter within 6 squares ahead.";return"that power isn’t switched on yet."}
 async function sparks(i,col,n=7,up=70){const[x,y]=PATH[i];await Promise.all(Array.from({length:n},(_,k)=>{const dx=(k-(n-1)/2)*11,c=el("circle",{cx:x+dx,cy:y+15,r:6,fill:col},fxG);
  return wait(k*60).then(()=>tween(600,u=>{c.setAttribute("cy",y+15-up*u);c.setAttribute("fill-opacity",1-u)})).then(()=>c.remove())}))}
 async function healWater(i){await Promise.all([ring(i,"#4fc3f7",600,100),wait(180).then(()=>ring(i,"#81d4fa",600,100)),wait(360).then(()=>ring(i,"#b3e5fc",600,100)),sparks(i,"#4fc3f7")])}
@@ -189,7 +190,7 @@ async function attack(att,av,from){
  if(has("water")||has("nature")){const[n,ok]=r6();await say("Heal roll: "+n+(ok?". Healed!":". Failed."),500);
   if(ok){await(has("water")?healWater(i):healNature(i));back(att,from);return}}
  pieces.filter(o=>o.p===av.p).forEach(o=>{o.dead=true;o.pos=-1;place(o);o.g.style.display="none"});
- S("fall");if(isMine(av.p))VB(420);await say("The "+ALL[av.p].name+" Avatar fell.",1000);
+ S("fall");if(isMine(av.p))VB(420);if(ONL&&av.p===ONL.el)banner("You are out! Keep watching and talking.","#ff5a1f");await say("The "+ALL[av.p].name+" Avatar fell.",1000);
  const left=players.filter(p=>!out(p));
  if(left.length===1){{const inf=recordWin(left[0]);$("wt").innerHTML=(ONL?onlName(left[0]):ALL[left[0]].name)+" wins!"+(inf?"<br><small style=\"font-size:14px;font-weight:600\">"+inf+"</small>":"")}$("win").style.display="flex";phase="over";S(isMine(left[0])?"win":"lose");if(isMine(left[0]))VB([60,50,60,50,260]);return"over"}
 }
@@ -206,9 +207,9 @@ function pick(pc){
  if(aiSet.has(cur())&&!aiAct)return;
  if(ONL&&cur()!==ONL.el)return;
  if((phase!=="pick"&&phase!=="menu")||busy||pc.p!==cur()||pc.dead)return;
- const pw=roll===1||roll===6;
+ const pw=roll===1;
  if(phase==="menu"&&pc===chosen){if(!pw)doMove();return}
- if(!canMove(pc)&&!canPower(pc)){$("msg").textContent=pc.i&&pc.pos<0&&!avOut(pc.p)?"Your Avatar must come out of its base first.":"That piece can’t move. A wall blocks it.";return}
+ if(!canMove(pc)&&!canPower(pc)){$("msg").textContent=pc.i&&pc.pos<0&&!avOut(pc.p)?"Your Avatar must come out of its base first.":pc.i&&pc.pos<0&&pc.down&&roll!==6?"A captured fighter can only come back out with a 6.":"That piece can’t move. A wall blocks it.";return}
  if(!aiAct)S("select");chosen=pc;show(route(pc,roll),ALL[pc.p].color);phase="menu";ui();
  $("mMove").disabled=!canMove(pc);$("mPow").style.display=pw?"":"none";$("mPow").disabled=!canPower(pc);
  $("msg").textContent=pw?(canPower(pc)?"Move or use its power?":"No power now: "+powerWhy(pc)):"Tap Move, or tap another piece.";
@@ -224,9 +225,10 @@ async function doMove(){
  if(ONL&&!remoteAct){if(cur()!==ONL.el)return;ONL.send({a:"move",p:chosen.p,i:chosen.i})}
  busy=true;phase="moving";ui();
  const pc=chosen,from=pc.pos;let steps=roll;
- if(pc.pos<0){pc.pos=ALL[pc.p].start;steps=roll-1;place(pc);hop(pc);await wait(200)}
+ if(pc.pos<0){pc.down=false;pc.pos=ALL[pc.p].start;steps=roll-1;place(pc);hop(pc);await wait(200)}
  const newZ=[];
- for(let s=0;s<steps;s++){pc.pos=sq(pc.pos+1);place(pc);hop(pc);const z=pc.i===0&&ZONE[pc.pos];if(z&&!pc.zones.has(z)){pc.zones.add(z);newZ.push(z);ring(pc.pos,ZCOL[z],600,100);ui()}await wait(180)}
+ for(let s=0;s<steps;s++){pc.pos=sq(pc.pos+1);place(pc);hop(pc);await wait(180)}
+ {const z=pc.i===0&&ZONE[pc.pos];if(z&&!pc.zones.has(z)){pc.zones.add(z);newZ.push(z);ring(pc.pos,ZCOL[z],600,100);ui()}}
  for(const z of newZ){const msg=ALL[pc.p].name+" Avatar has learnt a new element: "+cap(z)+"!";banner(msg,ZCOL[z]);await Promise.all([elemFx(z,pc.pos),say(msg,1500)])}
  if(newZ.length&&pc.zones.size===4){pc.g.classList.add("full");S("full");if(isMine(pc.p))VB([30,40,30,40,120]);banner(ALL[pc.p].name+" Avatar has learnt all four elements. Full Avatar!","#ffd54a");await Promise.all([sparks(pc.pos,"#ffd54a",9,90),ring(pc.pos,"#ffd54a",700,110),say("Full Avatar! All powers unlocked.",1500)])}
  const tr=traps.find(x=>x.idx===pc.pos&&x.owner!==pc.p);
@@ -241,8 +243,8 @@ async function usePower(pc,t){
  if(ONL&&!remoteAct){if(cur()!==ONL.el)return;ONL.send({a:"power",p:pc.p,i:pc.i,t})}
  busy=true;phase="moving";ui();show(prange(pc,t),ALL[pc.p].color);S("power",PATH[pc.pos][0]);if(isMine(pc.p))VB(30);await wait(500);hlG.innerHTML="";
  const p=pc.pos;await lunge(pc,PATH[sq(p+(t==="earth"?-1:1))]);
- if(t==="fire"){const o=rangeTarget(pc,5);await fireball(p,o.pos);kill(o)}
- if(t==="lightning"){const o=rangeTarget(pc,4);await bolt(p,o.pos);kill(o)}
+ if(t==="fire"){const o=rangeTarget(pc,6);await fireball(p,o.pos);kill(o)}
+ if(t==="lightning"){const o=rangeTarget(pc,6);await bolt(p,o.pos);kill(o)}
  if(t==="earth"){const w={idx:wallSpot(pc),owner:cur(),left:3,fresh:true};walls.push(w);await raise(w)}
  if(t==="metal"||t==="nature"){const i=trapSpot(pc),tr={idx:i,owner:pc.p,kind:t};tr.g=await(t==="metal"?metalTrap(i):vinePlace(i));traps.push(tr)}
  if(t==="air"){const o=airTarget(pc);await whirl(o.pos);await slideBack(o,5)}
@@ -253,10 +255,10 @@ const BCOL={fire:"#e53935",water:"#2f7bff",air:"#f5b400",earth:"#2fa84f",lightni
 const EI={fire:0,water:1,air:2,earth:3};
 const AD="Starts with one element and no power. Visit all four Element Zones to become the Full Avatar. If he falls, you lose.";
 const BEND=[["water","Healer","Saves the Avatar when he’s attacked, if within 3 squares. Needs a 1 or 6 on the heal roll."],
-["air","Pusher","Pushes an enemy back 5 squares. Also guards the Avatar from within 3 squares."],
+["air","Pusher","Pushes an enemy up to 6 squares ahead back 5 squares. Also guards the Avatar from within 3 squares."],
 ["earth","Blocker","Raises a wall right behind it that stops every piece for 3 turns, so attacks from behind hit the wall. Also blocks attacks on the Avatar."],
-["fire","Killer","Burns an enemy fighter up to 5 squares ahead."],
-["lightning","Killer","Strikes an enemy fighter up to 4 squares ahead."],
+["fire","Killer","Burns an enemy fighter up to 6 squares ahead."],
+["lightning","Killer","Strikes an enemy fighter up to 6 squares ahead."],
 ["metal","Trapper","Places a metal trap. The next enemy to land there misses a turn."],
 ["nature","Healer and trapper","Heals the Avatar like Water, or plants a vine trap that pulls enemies back 3 squares."]];
 const CHARS=[...["fire","water","air","earth"].map(e=>({id:"a-"+e,k:"a",e,name:cap(e)+" Avatar",role:"The king",d:AD})),...BEND.map(([e,role,d])=>({id:"b-"+e,k:"b",e,name:cap(e)+" fighter",role,d}))];
@@ -333,7 +335,7 @@ function aiFill(){
  startGame()}
 const TOUGH=["water","nature","earth","air"];
 function aiChoose(){
- const me=cur(),mine=pieces.filter(o=>o.p===me&&!o.dead),others=pieces.filter(o=>o.p!==me&&!o.dead&&o.pos>=0),pw=roll===1||roll===6;let best=null;
+ const me=cur(),mine=pieces.filter(o=>o.p===me&&!o.dead),others=pieces.filter(o=>o.p!==me&&!o.dead&&o.pos>=0),pw=roll===1;let best=null;
  const F=[.6,1,1.4][SET.diff],opts=[];
  const consider=(sc,pc,power)=>{sc+=Math.random()*[40,4,.5][SET.diff];opts.push({sc,pc,power});if(!best||sc>best.sc)best={sc,pc,power}};
  const killP=av=>{const d=pieces.filter(o=>o.p===av.p&&!o.dead&&o.i&&o.pos>=0&&dist(o.pos,av.pos)<=3).map(typeOf);let k=1;
@@ -349,7 +351,7 @@ function aiChoose(){
     sc+=(dold-dn)*(hunter?.5:2.5)+(dn<=3?(hunter?2:6):0);
     const from=pc.pos<0?sq(ALL[pc.p].start-1):pc.pos,tg=others.filter(o=>o.i===0).map(o=>o.pos);
     if(tg.length){const b0=Math.min(...tg.map(x=>sq(x-from))),b1=Math.min(...tg.map(x=>sq(x-dest)));if(roll<b0)sc+=(b0-b1)*(hunter?1.3:.4)}}
-   else{route(pc,roll).forEach(i=>{const z=ZONE[i];if(z&&!pc.zones.has(z))sc+=30});
+   else{{const z=ZONE[route(pc,roll)[roll-1]];if(z&&!pc.zones.has(z))sc+=30}
     const need=Object.keys(ZONE).filter(i=>!pc.zones.has(ZONE[i])).map(Number);
     if(need.length&&pc.pos>=0){const d0=Math.min(...need.map(i=>sq(i-pc.pos))),d1=Math.min(...need.map(i=>sq(i-dest)));if(roll<d0)sc+=(d0-d1)*.8}
     const near=mine.filter(o=>o.i&&o.pos>=0&&dist(o.pos,dest)<=3).length,thr=others.filter(o=>{const d=sq(dest-o.pos);return d>=1&&d<=6}).length;
@@ -358,7 +360,7 @@ function aiChoose(){
   if(pw&&pc.pos>=0)for(const t of powersOf(pc)){if(!usable(pc,t))continue;
    let sc={fire:60,lightning:62,air:30,earth:12,metal:16,nature:16}[t]||10;
    if(t==="air"){const o=airTarget(pc);if(o)sc+=o.i?25:(TOUGH.includes(typeOf(o))?6:0)}
-   if(t==="fire"||t==="lightning"){const o=rangeTarget(pc,t==="fire"?5:4);if(o&&TOUGH.includes(typeOf(o)))sc+=18}
+   if(t==="fire"||t==="lightning"){const o=rangeTarget(pc,6);if(o&&TOUGH.includes(typeOf(o)))sc+=18}
    consider(sc,pc,t)}
  }
  if(SET.diff===0&&opts.length&&Math.random()<.3)best=opts[Math.floor(Math.random()*opts.length)];

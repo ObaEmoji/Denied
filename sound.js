@@ -157,7 +157,7 @@
       noise(o, { dur: 0.13, vol: 0.2, type: "lowpass", f: 1400, f2: 300, a: 0.001 });
       tone(o, { dur: 0.1, f: 320, f2: 140, vol: 0.22, a: 0.001, type: "triangle" });
       noise(o, { dur: 0.012, vol: 0.12, type: "highpass", f: 2600, a: 0.0008 });
-      if (n === 1 || n === 6) { const w = vbus(0, 0.55);
+      if (n === 1) { const w = vbus(0, 0.55);
         [84, 88, 91, 96].forEach((m, i) => bell(w, { t: 0.08 + i * 0.055, f: hz(m), dur: 0.9, vol: 0.05 })); } };
     S.step = (x) => { const o = vbus(panX(x == null ? 627 : x), 0.08), k = rnd(0.92, 1.08);
       tone(o, { dur: 0.085, f: 560 * k, f2: 330 * k, vol: 0.28, a: 0.002 });
