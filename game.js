@@ -17,10 +17,10 @@ const ALL=[
 ];
 const ORDER={2:[0,2],3:[0,1,2],4:[0,1,2,3]};
 const NS="http://www.w3.org/2000/svg";
-let players,pieces,turn,roll,phase,chosen,busy,walls=[],lastList=[0,1,2,3],traps=[],skips={},aiSet=new Set(),aiRun=false,aiAct=false,ONL=null,rng=Math.random,remoteAct=false;
+let players,pieces,turn,roll,phase,chosen,busy,walls=[],lastList=[0,1,2,3],traps=[],skips={},aiSet=new Set(),aiRun=false,aiAct=false,ONL=null,rng=Math.random,remoteAct=false,REPLAY=false;
 const $=id=>document.getElementById(id);
-function S(n,...a){try{if(window.SFX&&SFX[n])SFX[n](...a)}catch(e){}}
-function VB(p){try{if(window.SFX)SFX.vib(p)}catch(e){}}
+function S(n,...a){try{if(!REPLAY&&window.SFX&&SFX[n])SFX[n](...a)}catch(e){}}
+function VB(p){try{if(!REPLAY&&window.SFX)SFX.vib(p)}catch(e){}}
 const isMine=p=>ONL?p===ONL.el:!aiSet.has(p);
 const piecesG=$("pieces");
 
@@ -112,9 +112,9 @@ function buildDice(){
  }));
 }
 const hlG=$("hlG"),wallG=$("wallG"),fxG=$("fxG");
-const SF=()=>{try{return aiSet.has(cur())&&phase!=="over"?[1.6,1,.5,.2][SET.speed]:1}catch(e){return 1}};
-const wait=ms=>new Promise(r=>setTimeout(r,ms*SF()));
-const tween=(ms,f)=>new Promise(r=>{const t0=performance.now(),m=ms*SF();(function s(t){const k=Math.max(0,Math.min(1,(t-t0)/m));f(k);k<1?requestAnimationFrame(s):r()})(t0)});
+const SF=()=>{if(REPLAY)return 0;try{return aiSet.has(cur())&&phase!=="over"?[1.6,1,.5,.2][SET.speed]:1}catch(e){return 1}};
+const wait=ms=>REPLAY?Promise.resolve():new Promise(r=>setTimeout(r,ms*SF()));
+const tween=(ms,f)=>REPLAY?(f(1),Promise.resolve()):new Promise(r=>{const t0=performance.now(),m=ms*SF();(function s(t){const k=Math.max(0,Math.min(1,(t-t0)/m));f(k);k<1?requestAnimationFrame(s):r()})(t0)});
 const sq=i=>((i%N)+N)%N, dist=(a,b)=>{const d=Math.abs(a-b)%N;return Math.min(d,N-d)};
 const wallAt=i=>walls.find(w=>w.idx===i), typeOf=pc=>pc.i?TEAM[pc.p][pc.i-1]:null;
 const foes=(pc,i)=>pieces.filter(o=>!o.dead&&o.p!==pc.p&&o.pos===i);
@@ -395,7 +395,7 @@ document.querySelectorAll("#sgVol .b").forEach(b=>b.onclick=()=>{SET.vol=+b.data
 document.querySelectorAll("#sgVib .b").forEach(b=>b.onclick=()=>{SET.vib=+b.dataset.v;saveSet();syncSet();VB([40,40,40])});
 const openSet=()=>{syncSet();$("stm").style.display="flex"};
 $("setb1").onclick=openSet;$("setb2").onclick=openSet;$("stx").onclick=()=>{$("stm").style.display="none"};
-function banner(txt,col){const b=$("bn");b.textContent=txt;b.style.borderColor=col;b.classList.remove("show");void b.offsetWidth;b.classList.add("show")}
+function banner(txt,col){if(REPLAY)return;const b=$("bn");b.textContent=txt;b.style.borderColor=col;b.classList.remove("show");void b.offsetWidth;b.classList.add("show")}
 function spine(a,b){const n=((b-a)%N+N)%N,pts=[];for(let k=0;k<=n;k++)pts.push(PATH[sq(a+k)]);return pts}
 function along(pts,k){const f=k*(pts.length-1),i=Math.min(pts.length-2,Math.floor(f)),u=f-i;return[pts[i][0]+(pts[i+1][0]-pts[i][0])*u,pts[i][1]+(pts[i+1][1]-pts[i][1])*u]}
 async function fireball(a,b){S("fire",PATH[a][0],PATH[b][0],250+spine(a,b).length*110);const pts=spine(a,b),c=el("circle",{r:19,fill:"#ff7a1a",stroke:"#ffd54a","stroke-width":6},fxG),core=el("circle",{r:8,fill:"#fff3b0"},fxG);

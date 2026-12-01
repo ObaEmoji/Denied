@@ -52,7 +52,7 @@ Free Render services go to sleep after 15 minutes without traffic, so the first 
 5. When 2 to 4 players have chosen teams, the host taps **Start game**.
 
 Each phone only sees its own dice and buttons. Dice results are the same on every phone because they all use one shared seed.
-If someone loses connection, the game waits up to 45 seconds for them to come back. After that they are out of the match.
+If someone loses connection, the game waits up to 60 seconds for them to come back. After that they are out of the match.
 If your Avatar falls in an online match you are out, but you keep watching the game and stay in the voice chat.
 
 ### Voice chat
@@ -64,7 +64,7 @@ In Render, open your service, go to **Environment** and add `TURN_URL` (for exam
 ### Limits to know about
 
 - Rooms live in the server's memory. If Render restarts or puts the free service to sleep, open rooms are lost.
-- If you reload the page in the middle of a match you cannot rejoin that match.
+- If you reload the page or your browser closes, open the game again within 10 minutes and it rejoins your room by itself. In a match it replays the game at full speed and puts you back where you were. You have 60 seconds before the others carry on without you. Voice chat has to be switched on again.
 
 ## Updating the game
 

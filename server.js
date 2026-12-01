@@ -180,8 +180,9 @@ class Sock {
 
 // ---------- rooms ----------
 const MAX_ROOMS = 500;
-const GRACE_PLAYING = 45000; // a dropped player has this long to come back mid-game
-const GRACE_LOBBY = 15000;
+const GRACE_PLAYING = 60000; // a dropped player has this long to come back mid-game
+const GRACE_LOBBY = 30000;
+const MAX_LOG = 20000;        // moves kept per game so a reloaded phone can replay the match
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O
 const AVATARS = ["fire", "water", "air", "earth"];
 const FIGHTER = /^(fire|water|air|earth|metal|nature|lightning)-[0-3]$/;
@@ -220,6 +221,11 @@ function broadcast(room, msg, exceptSlot) {
 }
 function sendRoom(room) { broadcast(room, roomView(room)); }
 
+function logMsg(room, msg) {
+  if (room.log.length >= MAX_LOG) { room.logFull = true; return; }
+  room.log.push(msg);
+}
+
 function dropPlayer(room, p) {
   if (room.players[p.slot] !== p) return;
   clearTimeout(p.grace);
@@ -228,7 +234,11 @@ function dropPlayer(room, p) {
   const rest = present(room);
   if (!rest.length) { rooms.delete(room.code); return; }
   if (room.host === p.slot) room.host = rest[0].slot;
-  if (room.started) broadcast(room, { t: "left", slot: p.slot, name: p.name });
+  if (room.started) {
+    const msg = { t: "left", slot: p.slot, name: p.name };
+    logMsg(room, msg);
+    broadcast(room, msg);
+  }
   sendRoom(room);
 }
 
@@ -283,7 +293,16 @@ function handle(sock, text) {
       sock.send({ t: "joined", code: r.code, slot: q.slot, token: q.token });
       const backlog = q.pending; q.pending = [];
       sock.send(roomView(r));
-      for (const s of backlog) sock.send(s);
+      if (m.fresh) {
+        // the page was reloaded and lost the game: send the start and every move so far, and it replays the match
+        if (r.started) {
+          if (r.logFull || !r.seats) return sock.send({ t: "err", code: "gone", msg: "That match is too long to rejoin." });
+          sock.send({ t: "start", seed: r.seed, seats: r.seats, replay: true });
+          sock.send({ t: "replay", msgs: r.log });
+        }
+      } else {
+        for (const s of backlog) sock.send(s);
+      }
       sendRoom(r);
       return;
     }
@@ -292,7 +311,7 @@ function handle(sock, text) {
       if (rooms.size >= MAX_ROOMS) return sock.send({ t: "err", msg: "Server is busy. Try again soon." });
       const code = newCode();
       if (!code) return sock.send({ t: "err", msg: "Could not make a room." });
-      r = { code, players: [null, null, null, null], host: 0, started: false, created: Date.now() };
+      r = { code, players: [null, null, null, null], host: 0, started: false, created: Date.now(), seed: null, seats: null, log: [], logFull: false };
       rooms.set(code, r);
     } else {
       r = rooms.get(String(m.code || "").toUpperCase().trim());
@@ -327,19 +346,20 @@ function handle(sock, text) {
     if (ps.some((x) => !x.sock)) return sock.send({ t: "err", msg: "Someone is reconnecting. Wait a moment." });
     if (ps.some((x) => !x.av || x.bn.length !== 3)) return sock.send({ t: "err", msg: "Everyone must finish choosing a team." });
     room.started = true;
-    broadcast(room, {
-      t: "start", seed: crypto.randomInt(1, 2 ** 31),
-      seats: ps.map((x) => ({ slot: x.slot, name: x.name, av: x.av, bn: x.bn })),
-    });
+    room.seed = crypto.randomInt(1, 2 ** 31);
+    room.seats = ps.map((x) => ({ slot: x.slot, name: x.name, av: x.av, bn: x.bn }));
+    room.log = []; room.logFull = false;
+    broadcast(room, { t: "start", seed: room.seed, seats: room.seats });
     return sendRoom(room);
   }
   if (m.t === "act") {
     if (!room.started || typeof m.d !== "object" || !m.d) return;
+    logMsg(room, { t: "act", from: p.slot, d: m.d });
     return broadcast(room, { t: "act", from: p.slot, d: m.d }, p.slot);
   }
   if (m.t === "back") { // back to the lobby after a game
     if (!room.started) return;
-    room.started = false;
+    room.started = false; room.seed = null; room.seats = null; room.log = []; room.logFull = false;
     return sendRoom(room);
   }
   if (m.t === "voice") { p.voice = !!m.on; return sendRoom(room); }

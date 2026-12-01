@@ -6,7 +6,8 @@
 (function () {
   "use strict";
 
-  let ws = null, room = null, leaving = false, reconBusy = false;
+  let ws = null, room = null, leaving = false, reconBusy = false, rejoining = false;
+  const SKEY = "denied_session";   // remembers the room so a reloaded page can rejoin
   const outbox = [];   // moves waiting to be sent while the connection is down
   const queue = [];    // moves from other players waiting for the animations to finish
   let ICE = [{ urls: ["stun:stun.l.google.com:19302"] }];
@@ -14,6 +15,15 @@
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const shown = (id) => { const e = $(id); return e && e.style.display === "flex"; };
+
+  function saveSession() { if (ONL) try { localStorage.setItem(SKEY, JSON.stringify({ code: ONL.code, token: ONL.token, t: Date.now() })); } catch (e) {} }
+  function clearSession() { try { localStorage.removeItem(SKEY); } catch (e) {} }
+  function readSession() {
+    try { const s = JSON.parse(localStorage.getItem(SKEY) || "null"); if (s && s.code && s.token && Date.now() - s.t < 10 * 60 * 1000) return s; } catch (e) {}
+    return null;
+  }
+  setInterval(() => { if (ONL) saveSession(); }, 20000);
+  const hideRejoin = () => { $("rjn").style.display = "none"; };
 
   // ---------- connection ----------
   function openSocket() {
@@ -65,6 +75,8 @@
                 inGame: false, recon: false, saved: { n: sl.n, ai: sl.ai }, send: sendAct };
         sl.ai = false; sl.n = 4; sl.k = m.slot; sl.st = "a"; sl.focus = "fire";
         sl.teams = [0, 1, 2, 3].map(() => ({ av: null, bn: [] }));
+        if (rejoining) { rejoining = false; ONL.fresh = true; }
+        saveSession(); hideRejoin();
         $("onm").style.display = "none";
         showRoom();
         break;
@@ -79,13 +91,21 @@
           const p = m.players.find((x) => x.slot === i);
           sl.teams[i] = p ? { av: p.av, bn: p.bn.slice() } : { av: null, bn: [] };
         }
+        if (ONL.fresh) {   // after a reload, take my team back from the server
+          const mine = m.players.find((x) => x.slot === ONL.slot);
+          if (mine) sl.teams[ONL.slot] = { av: mine.av, bn: mine.bn.slice() };
+          ONL.fresh = false;
+        }
         if (ONL.inGame && !m.started && phase === "over") backToLobby();
         renderRoom();
         if (shown("sel")) renderSel();
         syncVoice();
         break;
       }
-      case "start": startOnline(m); break;
+      case "start": if (m.replay) REPLAY = true; startOnline(m); break;
+      case "replay":
+        m.msgs.forEach((x) => queue.push(x.t === "act" ? Object.assign({}, x.d, { from: x.from }) : { a: "left", slot: x.slot, name: x.name }));
+        replayPump(); break;
       case "act": queue.push(Object.assign({}, m.d, { from: m.from })); break;
       case "left": queue.push({ a: "left", slot: m.slot, name: m.name }); break;
       case "rtc": onRtc(m.from, m.d); break;
@@ -99,7 +119,10 @@
     else banner(t, "#ff5a1f");
   }
   function onErr(m) {
-    if (m.code === "gone") { onlLeave(true, m.msg); return; }
+    if (m.code === "gone") {
+      if (rejoining || !ONL) { rejoining = false; hideRejoin(); clearSession(); try { if (ws) ws.close(); } catch (e) {} ws = null; REPLAY = false; soon("Match ended", m.msg || "That room is gone."); return; }
+      onlLeave(true, m.msg); return;
+    }
     if (m.code === "pick" && ONL) {
       sl.teams[sl.k] = { av: null, bn: [] }; sl.st = "a";
       if (shown("sel")) renderSel(m.msg); else flash(m.msg);
@@ -290,6 +313,14 @@
     for (let n = 0; n < 6 && queue.length && apply(queue[0]); n++) queue.shift();
   }, 40);
 
+  // After a reload the whole match is replayed at full speed (no animations or sound) to get back to where it was.
+  function replayPump() {
+    if (!ONL || !ONL.inGame || !ONL.seats) { REPLAY = false; return; }
+    if (queue.length && apply(queue[0])) queue.shift();
+    if (queue.length || busy) { setTimeout(replayPump, 0); return; }
+    REPLAY = false; ui(); refreshVoiceUI(); banner("Back in the game", "#43a047");
+  }
+
   function backToLobby() {
     if (!ONL) return;
     ONL.inGame = false; $("win").style.display = "none";
@@ -301,7 +332,7 @@
   window.onlLeave = function (force, msg) {
     if (!ONL) return true;
     if (!force && ONL.inGame && phase !== "over" && !confirm("Leave this game? You will be out of the match.")) return false;
-    leaving = true;
+    leaving = true; clearSession();
     sendRaw({ t: "leave" });
     voiceOff(true);
     try { if (ws) ws.close(); } catch (e) {}
@@ -435,7 +466,22 @@
   window.onlDebug = () => ({ slot: ONL && ONL.slot, queue: queue.length, voice: V.on,
     peers: Object.keys(V.peers).map((k) => V.peers[k].pc.connectionState) });
 
+  // A reloaded page (or one reopened soon after) rejoins the room it was in.
+  async function rejoinNow(sess) {
+    rejoining = true; $("rjt").textContent = "Reconnecting to your match…"; $("rjn").style.display = "flex";
+    try {
+      await openSocket();
+      sendRaw({ t: "rejoin", code: sess.code, token: sess.token, fresh: true });
+      setTimeout(() => { if (rejoining) { rejoining = false; hideRejoin(); try { if (ws) ws.close(); } catch (e) {} soon("Could not rejoin", "The room did not answer. Reload the page to try again."); } }, 15000);
+    } catch (e) {
+      rejoining = false; hideRejoin(); soon("Could not rejoin", "Check your connection, then reload the page to try again.");
+    }
+  }
+  $("rjc").onclick = () => { rejoining = false; hideRejoin(); clearSession(); try { if (ws) ws.close(); } catch (e) {} ws = null; };
+
   // Opening a shared link like /?room=ABCD pre-fills the join box.
   const link = new URLSearchParams(location.search).get("room");
+  const sess = readSession();
+  if (sess && !link) rejoinNow(sess);
   if (link) { $("onc").value = link.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); openModal(); }
 })();
