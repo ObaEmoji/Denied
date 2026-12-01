@@ -11,6 +11,8 @@ It plays in the browser: you versus the AI, pass-and-play on one phone, or onlin
 | `index.html` | The page: home screen, selection screens, board, menus |
 | `style.css` | All the styling and animations |
 | `game.js` | All the game rules, AI, effects and screens |
+| `roster.js` | The 28 named fighters and their unique powers. Edit a line here to rename a fighter or tweak a power |
+| `sound.js` | All the sound effects and phone vibration, generated live in the browser (no audio files) |
 | `online.js` | Online rooms, move syncing and voice chat (runs in the browser) |
 | `assets.js` | The artwork, packed as data (board, avatars, faces, homepage) |
 | `server.js` | The web server. Serves the game, hands out room codes and passes moves between players |
@@ -29,7 +31,7 @@ It plays in the browser: you versus the AI, pass-and-play on one phone, or onlin
 
 1. Go to github.com, sign in, tap **+** then **New repository**. Name it `denied-game`, keep it **Public** or **Private**, and tap **Create repository**.
 2. On the new repo page, tap **uploading an existing file**.
-3. Choose all 9 files from this folder: `index.html`, `style.css`, `game.js`, `online.js`, `assets.js`, `server.js`, `package.json`, `render.yaml` and this `README.md`.
+3. Choose all 11 files from this folder: `index.html`, `style.css`, `game.js`, `online.js`, `sound.js`, `roster.js`, `assets.js`, `server.js`, `package.json`, `render.yaml` and this `README.md`.
 4. Tap **Commit changes**.
 
 ## Put it online with Render

@@ -26,7 +26,8 @@ const piecesG=$("pieces");
 
 function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
 function xy(pc){return pc.pos<0?ALL[pc.p].base[pc.i]:PATH[pc.pos]}
-function place(pc){const [x,y]=xy(pc);pc.g.style.transform=`translate(${x}px,${y}px)`;pc.g.style.opacity=pc.dead?.25:pc.down?.45:1}
+function place(pc){const [x,y]=xy(pc);pc.g.style.transform=`translate(${x}px,${y}px)`;pc.g.style.opacity=pc.dead?.25:pc.down?.45:1;
+ const rg=pc.g.querySelector(".ring");if(rg){const f=pc.frozen>0,sh=pc.shield>0;rg.setAttribute("stroke",f?"#4fc3f7":sh?"#ffd54a":"none");rg.setAttribute("stroke-width",5);rg.setAttribute("stroke-dasharray",f?"9 6":"none")}}
 
 function init(list){
  players=list;pieces=[];piecesG.innerHTML="";turn=0;roll=0;phase="roll";busy=false;walls=[];traps=[];skips={};lastList=list;["hlG","wallG","fxG"].forEach(k=>$(k).innerHTML="");$("win").style.display="none";
@@ -120,22 +121,22 @@ const foes=(pc,i)=>pieces.filter(o=>!o.dead&&o.p!==pc.p&&o.pos===i);
 const out=p=>pieces.find(o=>o.p===p&&o.i===0).dead;
 function route(pc,n){const s=pc.pos<0?ALL[pc.p].start:pc.pos+1;return Array.from({length:n},(_,k)=>sq(s+k))}
 const avOut=p=>{const a=pieces.find(o=>o.p===p&&o.i===0);return !!a&&a.pos>=0};
-const canMove=pc=>!(pc.i&&pc.pos<0&&(!avOut(pc.p)||(pc.down&&roll!==6)))&&!route(pc,roll).some(wallAt);
-function prange(pc,t){const p=pc.pos;if(p<0||!t)return[];
+const canMove=pc=>!(pc.frozen>0)&&!(pc.i&&pc.pos<0&&(!avOut(pc.p)||(pc.down&&roll!==6)))&&!route(pc,roll).some(wallAt)&&!rShieldedAt(route(pc,roll)[roll-1],pc.p);
+function prange(pc,t){const p=pc.pos;if(p<0||!t)return[];if(ROSTER[t])return rRange(pc,ROSTER[t]);
  if(t==="fire")return[1,2,3,4,5,6].map(k=>sq(p+k));if(t==="earth"){const s=wallSpot(pc);return s===null?[]:[s]}
  if(t==="metal"||t==="nature"){const s=trapSpot(pc);return s===null?[]:[s]}if(t==="lightning")return[1,2,3,4,5,6].map(k=>sq(p+k));
  if(t==="air")return[1,2,3,4,5,6].map(k=>sq(p+k));return[]}
 function airTarget(pc){for(const i of prange(pc,"air")){if(wallAt(i))return null;const f=foes(pc,i);if(f.length)return f[0]}return null}
 function rangeTarget(pc,n){for(let k=1;k<=n;k++){const i=sq(pc.pos+k);if(wallAt(i))return null;const f=foes(pc,i).find(o=>o.i);if(f)return f}return null}
 const enemyNear=pc=>pieces.some(o=>!o.dead&&o.p!==pc.p&&o.pos>=0&&dist(o.pos,pc.pos)<=6);
-function usable(pc,t){const p=pc.pos;if(!enemyNear(pc))return false;
+function usable(pc,t){const p=pc.pos;if(!enemyNear(pc))return false;if(ROSTER[t])return rUsable(pc,ROSTER[t]);
  if(t==="fire")return!!rangeTarget(pc,6);
  if(t==="lightning")return!!rangeTarget(pc,6);
  if(t==="earth")return wallSpot(pc)!==null;
  if(t==="air")return!!airTarget(pc);if(t==="metal"||t==="nature")return trapSpot(pc)!==null;return false}
 const ZONE={3:"fire",14:"water",25:"air",36:"earth"},ZCOL={fire:"#ff5a1f",water:"#4fc3f7",air:"#f5b400",earth:"#43a047"};
-function powersOf(pc){if(pc.i)return[typeOf(pc)];const z=pc.zones,l=["fire","earth","air"].filter(e=>z.has(e));if(z.size===4)l.push("lightning","metal","nature");return l}
-function canPower(pc){return roll===1&&pc.pos>=0&&powersOf(pc).some(t=>usable(pc,t))}
+function powersOf(pc){if(pc.i)return[rFace(pc)||typeOf(pc)];const z=pc.zones,l=["fire","earth","air"].filter(e=>z.has(e));if(z.size===4)l.push("lightning","metal","nature");return l}
+function canPower(pc){return roll===1&&pc.pos>=0&&!(pc.frozen>0)&&powersOf(pc).some(t=>usable(pc,t))}
 function show(idx,col){hlG.innerHTML="";idx.forEach(i=>{const[x,y]=PATH[i];el("circle",{cx:x,cy:y,r:37,fill:col,"fill-opacity":.6,stroke:col,"stroke-width":5},hlG)})}
 async function say(m,ms=900){$("msg").textContent=m;await wait(ms)}
 async function ring(i,col,ms=500,r2=90){const[x,y]=PATH[i];const c=el("circle",{cx:x,cy:y,r:10,fill:"none",stroke:col,"stroke-width":8},fxG);
@@ -161,7 +162,7 @@ function back(a,from){a.pos=from;place(a)}
 function earthSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos+k);if(wallAt(i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
 function wallSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos-k);if(wallAt(i))return null;if(pieces.some(o=>!o.dead&&o.p!==pc.p&&o.pos===i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
 function trapSpot(pc){return earthSpot(pc)}
-function powerWhy(pc){const l=powersOf(pc);if(!l.length)return"the Avatar has no power yet. Visit the Element Zones.";const t=l[0];if(pc.pos<0)return"move this piece onto the board first.";if(!enemyNear(pc))return"no enemy within 6 squares.";
+function powerWhy(pc){const l=powersOf(pc);if(!l.length)return"the Avatar has no power yet. Visit the Element Zones.";const t=l[0];if(pc.pos<0)return"move this piece onto the board first.";if(!enemyNear(pc))return"no enemy within 6 squares.";if(ROSTER[t])return rWhy(pc,ROSTER[t]);
  if(t==="earth")return"no free square behind it for a wall, or an enemy is right behind it.";if(t==="metal"||t==="nature")return"no free square within 3 ahead for a trap.";if(t==="air")return"no enemy within 6 squares ahead.";
  if(t==="fire"||t==="lightning")return"no enemy fighter within 6 squares ahead.";return"that power isn’t switched on yet."}
 async function sparks(i,col,n=7,up=70){const[x,y]=PATH[i];await Promise.all(Array.from({length:n},(_,k)=>{const dx=(k-(n-1)/2)*11,c=el("circle",{cx:x+dx,cy:y+15,r:6,fill:col},fxG);
@@ -194,11 +195,13 @@ async function attack(att,av,from){
  const left=players.filter(p=>!out(p));
  if(left.length===1){{const inf=recordWin(left[0]);$("wt").innerHTML=(ONL?onlName(left[0]):ALL[left[0]].name)+" wins!"+(inf?"<br><small style=\"font-size:14px;font-weight:600\">"+inf+"</small>":"")}$("win").style.display="flex";phase="over";S(isMine(left[0])?"win":"lose");if(isMine(left[0]))VB([60,50,60,50,260]);return"over"}
 }
+function tickStatus(p){pieces.filter(o=>o.p===p&&(o.frozen>0||o.shield>0)).forEach(o=>{if(o.frozen>0)o.frozen--;if(o.shield>0)o.shield--;place(o)})}
 function endTurn(){
+ tickStatus(cur());
  walls.filter(w=>w.owner===cur()).forEach(w=>{if(w.fresh)w.fresh=false;else w.left--});
  walls.filter(w=>w.left<=0).forEach(crumble);walls=walls.filter(w=>w.left>0);
  turn=(turn+1)%players.length;const sk=[];
- while(out(cur())||skips[cur()]>0){if(!out(cur())){skips[cur()]--;sk.push(ALL[cur()].name)}turn=(turn+1)%players.length}
+ while(out(cur())||skips[cur()]>0){if(!out(cur())){skips[cur()]--;tickStatus(cur());sk.push(ALL[cur()].name)}turn=(turn+1)%players.length}
  phase="roll";busy=false;hlG.innerHTML="";ui();aiKick();if(isMine(cur())&&(ONL||aiSet.size)){S("turn");VB(25)}
  if(sk.length)$("msg").textContent=sk.join(", ")+" misses a turn. "+ALL[cur()].name+", tap your dice."}
 async function checkStuck(){
@@ -209,10 +212,10 @@ function pick(pc){
  if((phase!=="pick"&&phase!=="menu")||busy||pc.p!==cur()||pc.dead)return;
  const pw=roll===1;
  if(phase==="menu"&&pc===chosen){if(!pw)doMove();return}
- if(!canMove(pc)&&!canPower(pc)){$("msg").textContent=pc.i&&pc.pos<0&&!avOut(pc.p)?"Your Avatar must come out of its base first.":pc.i&&pc.pos<0&&pc.down&&roll!==6?"A captured fighter can only come back out with a 6.":"That piece can’t move. A wall blocks it.";return}
+ if(!canMove(pc)&&!canPower(pc)){$("msg").textContent=pc.frozen>0?"This fighter is frozen and cannot move.":pc.i&&pc.pos<0&&!avOut(pc.p)?"Your Avatar must come out of its base first.":pc.i&&pc.pos<0&&pc.down&&roll!==6?"A captured fighter can only come back out with a 6.":"That piece can’t move. A wall blocks it.";return}
  if(!aiAct)S("select");chosen=pc;show(route(pc,roll),ALL[pc.p].color);phase="menu";ui();
  $("mMove").disabled=!canMove(pc);$("mPow").style.display=pw?"":"none";$("mPow").disabled=!canPower(pc);
- $("msg").textContent=pw?(canPower(pc)?"Move or use its power?":"No power now: "+powerWhy(pc)):"Tap Move, or tap another piece.";
+ $("msg").textContent=pw?(canPower(pc)?"Move or use "+(rInfo(pc)?rInfo(pc).m:"its power")+"?":"No power now: "+powerWhy(pc)):"Tap Move, or tap another piece.";
 }
 $("mMove").onclick=()=>{if(aiSet.has(cur()))return;if(phase==="menu")doMove()};
 $("mPow").onclick=()=>{if(phase!=="menu"||aiSet.has(cur()))return;const l=powersOf(chosen).filter(t=>usable(chosen,t));
@@ -224,16 +227,23 @@ $("again").onclick=()=>ONL?onlBack():init(lastList);
 async function doMove(){
  if(ONL&&!remoteAct){if(cur()!==ONL.el)return;ONL.send({a:"move",p:chosen.p,i:chosen.i})}
  busy=true;phase="moving";ui();
- const pc=chosen,from=pc.pos;let steps=roll;
- if(pc.pos<0){pc.down=false;pc.pos=ALL[pc.p].start;steps=roll-1;place(pc);hop(pc);await wait(200)}
- const newZ=[];
+ await movePiece(chosen,roll)}
+async function movePiece(pc,n){
+ const from=pc.pos;let steps=n;
+ if(pc.pos<0){pc.down=false;pc.pos=ALL[pc.p].start;steps=n-1;place(pc);hop(pc);await wait(200)}
  for(let s=0;s<steps;s++){pc.pos=sq(pc.pos+1);place(pc);hop(pc);await wait(180)}
+ await landed(pc,from)}
+async function landed(pc,from){
+ const newZ=[];
  {const z=pc.i===0&&ZONE[pc.pos];if(z&&!pc.zones.has(z)){pc.zones.add(z);newZ.push(z);ring(pc.pos,ZCOL[z],600,100);ui()}}
  for(const z of newZ){const msg=ALL[pc.p].name+" Avatar has learnt a new element: "+cap(z)+"!";banner(msg,ZCOL[z]);await Promise.all([elemFx(z,pc.pos),say(msg,1500)])}
  if(newZ.length&&pc.zones.size===4){pc.g.classList.add("full");S("full");if(isMine(pc.p))VB([30,40,30,40,120]);banner(ALL[pc.p].name+" Avatar has learnt all four elements. Full Avatar!","#ffd54a");await Promise.all([sparks(pc.pos,"#ffd54a",9,90),ring(pc.pos,"#ffd54a",700,110),say("Full Avatar! All powers unlocked.",1500)])}
  const tr=traps.find(x=>x.idx===pc.pos&&x.owner!==pc.p);
  if(tr){traps=traps.filter(x=>x!==tr);
   if(tr.kind==="metal"){S("clang",PATH[tr.idx][0]);if(isMine(pc.p))VB([70,40,70]);await ring(tr.idx,"#e5e7eb",350,70);tr.g.remove();skips[pc.p]=(skips[pc.p]||0)+1;await say(ALL[pc.p].name+" hit a metal trap and misses the next turn.",1100)}
+  else if(tr.kind==="blade"){S("clang",PATH[tr.idx][0]);await ring(tr.idx,"#ef4444",350,70);tr.g.remove();
+   if(pc.i){kill(pc);await say("A blade trap cut down "+(rInfo(pc)?rInfo(pc).n:"a fighter")+".",1100);endTurn();return}
+   skips[pc.p]=(skips[pc.p]||0)+1;await say(ALL[pc.p].name+" hit a blade trap and misses the next turn.",1100)}
   else{await vinePull(pc,3);tr.g.remove();await say(ALL[pc.p].name+" was pulled back 3 squares by vines.",1100);endTurn();return}}
  const here=foes(pc,pc.pos),gone=here.filter(o=>o.i),av=here.find(o=>!o.i);
  gone.forEach(kill);if(gone.length)await say("Captured "+gone.length+" fighter"+(gone.length>1?"s":"")+".",700);
@@ -242,7 +252,8 @@ async function doMove(){
 async function usePower(pc,t){
  if(ONL&&!remoteAct){if(cur()!==ONL.el)return;ONL.send({a:"power",p:pc.p,i:pc.i,t})}
  busy=true;phase="moving";ui();show(prange(pc,t),ALL[pc.p].color);S("power",PATH[pc.pos][0]);if(isMine(pc.p))VB(30);await wait(500);hlG.innerHTML="";
- const p=pc.pos;await lunge(pc,PATH[sq(p+(t==="earth"?-1:1))]);
+ const p=pc.pos;{const R=ROSTER[t];if(R){await say(R.n+" uses "+R.m+"!",600);await lunge(pc,PATH[sq(p+(R.k==="wallBehind"?-1:1))]);if(await rUse(pc,R)!=="ended")endTurn();return}}
+ await lunge(pc,PATH[sq(p+(t==="earth"?-1:1))]);
  if(t==="fire"){const o=rangeTarget(pc,6);await fireball(p,o.pos);kill(o)}
  if(t==="lightning"){const o=rangeTarget(pc,6);await bolt(p,o.pos);kill(o)}
  if(t==="earth"){const w={idx:wallSpot(pc),owner:cur(),left:3,fresh:true};walls.push(w);await raise(w)}
@@ -287,7 +298,8 @@ function renderSel(m){
  const fe=elOf(sl.focus),fi=CHARS.find(c=>c.e===fe&&c.k===(A?"a":"b"));
  $("prev").style.background="linear-gradient(135deg,"+RW[fe][0]+","+RW[fe][1]+")";
  $("pvimg").innerHTML=A?(AVIMG[fe]?'<div class="avp"><img src="'+AVIMG[fe]+'" alt=""></div>':'<div class="pva" style="background:linear-gradient(160deg,'+RW[fe][1]+','+RW[fe][0]+')">'+icon(fe)+crownSvg+'</div>'):'<img src="'+FACES[sl.focus]+'" alt="">';
- $("pvh").textContent=cap(fe)+(A?" Avatar":" fighter");$("pvr").textContent=A?"The king":fi.role;$("pvd").textContent=fi.d;
+ const RI=!A&&ROSTER[sl.focus];
+ $("pvh").textContent=RI?RI.n:cap(fe)+(A?" Avatar":" fighter");$("pvr").textContent=A?"The king":RI?RI.m+" · "+cap(fe):fi.role;$("pvd").textContent=RI?RI.d+(PASSIVE[fe]?" "+PASSIVE[fe]:""):fi.d;
  if(A){
   $("rows").innerHTML='<div class="avg">'+OA.map(el=>{const[c1,c2,gl]=RW[el],dk=el==="air",ot=sl.teams.findIndex((x,j)=>j!==sl.k&&x.av===el),mine=tm.av===el;
    return'<div class="ac'+(mine?" on":"")+(ot>=0?" tk":"")+'" data-e="'+el+'" style="--c1:'+c1+';--c2:'+c2+';--gl:'+gl+';--tx:'+(dk?"#2a1f0a":"#fff")+'">'+(AVIMG[el]?'<img src="'+AVIMG[el]+'" alt="">':icon(el,dk?"#2a1f0a":"#fff")+'<small>Avatar art coming</small>')+crownSvg+'<span>'+cap(el)+'</span>'+(mine?'<b class="tg">P'+(sl.k+1)+'</b>':ot>=0?'<b class="tg">P'+(ot+1)+'</b>':"")+'</div>'}).join("")+'</div>';
@@ -297,7 +309,7 @@ function renderSel(m){
   $("rows").innerHTML=OB.map(el=>{const[c1,c2,gl]=RW[el],dk=el==="air"||el==="metal";
    let h='<div class="rw" style="--c1:'+c1+';--c2:'+c2+';--gl:'+gl+';--tx:'+(dk?"#2a1f0a":"#fff")+'"><div class="rn">'+icon(el,dk?"#2a1f0a":"#fff")+'<span>'+cap(el)+'</span></div><div class="rf">';
    for(let i=0;i<4;i++){const id=el+"-"+i,o=faceOwner(id),mine=o&&o.k===sl.k,tk=o&&!mine,lk=full&&!tm.bn.some(x=>elOf(x)===el);
-    h+='<div class="fc'+(mine?" on":"")+(tk?" tk":"")+(lk?" lk":"")+'" data-id="'+id+'"><img src="'+FACES[id]+'" alt="">'+(o?'<b class="tg">P'+(o.k+1)+'</b>':"")+'</div>'}
+    h+='<div class="fc'+(mine?" on":"")+(tk?" tk":"")+(lk?" lk":"")+'" data-id="'+id+'"><img src="'+FACES[id]+'" alt=""><i class="fn">'+ROSTER[id].n+'</i>'+(o?'<b class="tg">P'+(o.k+1)+'</b>':"")+'</div>'}
    return h+'</div></div>'}).join("");
   document.querySelectorAll("#rows .fc").forEach(e=>e.onclick=()=>tapFace(e.dataset.id));
  }
@@ -358,7 +370,7 @@ function aiChoose(){
     sc+=near*5-(near?0:10)-thr*(near?4:12)*F}
    consider(sc,pc,null)}
   if(pw&&pc.pos>=0)for(const t of powersOf(pc)){if(!usable(pc,t))continue;
-   let sc={fire:60,lightning:62,air:30,earth:12,metal:16,nature:16}[t]||10;
+   let sc=ROSTER[t]?ROSTER[t].ai:({fire:60,lightning:62,air:30,earth:12,metal:16,nature:16}[t]||10);
    if(t==="air"){const o=airTarget(pc);if(o)sc+=o.i?25:(TOUGH.includes(typeOf(o))?6:0)}
    if(t==="fire"||t==="lightning"){const o=rangeTarget(pc,6);if(o&&TOUGH.includes(typeOf(o)))sc+=18}
    consider(sc,pc,t)}
@@ -459,11 +471,11 @@ function buildChars(){
  const soonN={fire:3,water:3,air:3,earth:3,metal:3,nature:3,lightning:2};
  let h='<div class="csec"><div class="cht">Avatars</div><div class="cg">'+["fire","water","air","earth"].map(e=>'<div class="cc" data-k="a-'+e+'" style="--c:'+BCOL[e]+'"><img src="'+AVIMG[e]+'" alt=""><span>'+cap(e)+'</span></div>').join("")+'</div></div>';
  OB.forEach(e=>{h+='<div class="csec"><div class="cht" style="color:'+BCOL[e]+'">'+icon(e,BCOL[e])+cap(e)+'<small>4 unlocked · '+soonN[e]+' coming</small></div><div class="cg">';
-  for(let i=0;i<4;i++)h+='<div class="cc" data-k="'+e+'-'+i+'" style="--c:'+BCOL[e]+'"><img src="'+FACES[e+"-"+i]+'" alt=""></div>';
+  for(let i=0;i<4;i++)h+='<div class="cc" data-k="'+e+'-'+i+'" style="--c:'+BCOL[e]+'"><img src="'+FACES[e+"-"+i]+'" alt=""><span>'+ROSTER[e+"-"+i].n+'</span></div>';
   for(let j=0;j<soonN[e];j++)h+='<div class="cc q"><span>?</span></div>';
   h+='</div></div>'});
  $("clist").innerHTML=h;
  document.querySelectorAll("#clist .cc[data-k]").forEach(c=>c.onclick=()=>{const k=c.dataset.k,a=k[0]==="a"&&k[1]==="-",e=a?k.slice(2):k.split("-")[0];
-  soon(a?cap(e)+" Avatar":cap(e)+" fighter",'<img src="'+(a?AVIMG[e]:FACES[k])+'" alt=""><div style="font-size:13px;opacity:.8">'+(a?"The king. Protect him.":(BEND.find(b=>b[0]===e)||[])[1]||"")+'</div>')})}
+  soon(a?cap(e)+" Avatar":ROSTER[k].n,'<img src="'+(a?AVIMG[e]:FACES[k])+'" alt=""><div style="font-size:13px;opacity:.9">'+(a?"The king. Protect him.":"<b>"+ROSTER[k].m+"</b> · "+cap(e)+"<br>"+ROSTER[k].d+(PASSIVE[e]?"<br><i>"+PASSIVE[e]+"</i>":""))+'</div>')})}
 
 buildDice();buildHome();buildChars();showHome();

@@ -200,3 +200,6 @@ button.sel{background:var(--ink);color:var(--bg)}
 #rstart:disabled,#rteam:disabled{opacity:.4}
 
 #stm .card{max-height:92vh;overflow:auto}
+
+.fc{position:relative}
+.fc .fn{position:absolute;left:0;right:0;bottom:0;padding:2px 2px 3px;background:linear-gradient(transparent,#000c);color:#fff;font:700 11px/1.1 "Trebuchet MS",system-ui,sans-serif;font-style:normal;text-align:center;pointer-events:none}
