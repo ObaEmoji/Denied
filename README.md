@@ -55,6 +55,15 @@ Each phone only sees its own dice and buttons. Dice results are the same on ever
 If someone loses connection, the game waits up to 60 seconds for them to come back. After that they are out of the match.
 If your Avatar falls in an online match you are out, but you keep watching the game and stay in the voice chat.
 
+### 2v2 team mode
+
+The host taps **2v2 mode** in the room. It needs exactly 4 players. Teams follow the Avatars: **Fire + Air** play against **Water + Earth**, so pick your Avatar to pick your partner.
+Partners never capture each other, partner traps do not catch you, and your partner's fighters help defend your Avatar. A team wins when both enemy Avatars have fallen.
+
+### Reactions
+
+During an online match tap the 😀 button to send GG, 😂, 😱, 🔥, 👏, 😭, 👑 or 😡. It pops up above your dice for everyone. Knocked-out players can still send them.
+
 ### Voice chat
 
 Tap **Join voice** in the room (or the mic button during the game) and allow the microphone. Voice goes straight between phones.

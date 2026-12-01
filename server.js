@@ -185,6 +185,7 @@ const GRACE_LOBBY = 30000;
 const MAX_LOG = 20000;        // moves kept per game so a reloaded phone can replay the match
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O
 const AVATARS = ["fire", "water", "air", "earth"];
+const EMOTES = ["gg", "laugh", "shock", "fire", "clap", "cry", "king", "angry"];
 const FIGHTER = /^(fire|water|air|earth|metal|nature|lightning)-[0-3]$/;
 
 const rooms = new Map();
@@ -204,7 +205,7 @@ function cleanName(s) {
 function present(room) { return room.players.filter(Boolean); }
 function roomView(room) {
   return {
-    t: "room", code: room.code, started: room.started, host: room.host,
+    t: "room", code: room.code, started: room.started, host: room.host, teams: !!room.teams,
     players: present(room).map((p) => ({
       slot: p.slot, name: p.name, av: p.av, bn: p.bn,
       ready: !!p.av && p.bn.length === 3, voice: p.voice, online: !!p.sock,
@@ -297,7 +298,7 @@ function handle(sock, text) {
         // the page was reloaded and lost the game: send the start and every move so far, and it replays the match
         if (r.started) {
           if (r.logFull || !r.seats) return sock.send({ t: "err", code: "gone", msg: "That match is too long to rejoin." });
-          sock.send({ t: "start", seed: r.seed, seats: r.seats, replay: true });
+          sock.send({ t: "start", seed: r.seed, seats: r.seats, teams: r.teamsAtStart, replay: true });
           sock.send({ t: "replay", msgs: r.log });
         }
       } else {
@@ -311,7 +312,7 @@ function handle(sock, text) {
       if (rooms.size >= MAX_ROOMS) return sock.send({ t: "err", msg: "Server is busy. Try again soon." });
       const code = newCode();
       if (!code) return sock.send({ t: "err", msg: "Could not make a room." });
-      r = { code, players: [null, null, null, null], host: 0, started: false, created: Date.now(), seed: null, seats: null, log: [], logFull: false };
+      r = { code, players: [null, null, null, null], host: 0, started: false, created: Date.now(), seed: null, seats: null, log: [], logFull: false, teams: false, teamsAtStart: false };
       rooms.set(code, r);
     } else {
       r = rooms.get(String(m.code || "").toUpperCase().trim());
@@ -343,13 +344,14 @@ function handle(sock, text) {
     if (room.started || room.host !== p.slot) return;
     const ps = present(room);
     if (ps.length < 2) return sock.send({ t: "err", msg: "You need at least 2 players." });
+    if (room.teams && ps.length !== 4) return sock.send({ t: "err", msg: "2v2 needs exactly 4 players." });
     if (ps.some((x) => !x.sock)) return sock.send({ t: "err", msg: "Someone is reconnecting. Wait a moment." });
     if (ps.some((x) => !x.av || x.bn.length !== 3)) return sock.send({ t: "err", msg: "Everyone must finish choosing a team." });
     room.started = true;
     room.seed = crypto.randomInt(1, 2 ** 31);
     room.seats = ps.map((x) => ({ slot: x.slot, name: x.name, av: x.av, bn: x.bn }));
-    room.log = []; room.logFull = false;
-    broadcast(room, { t: "start", seed: room.seed, seats: room.seats });
+    room.log = []; room.logFull = false; room.teamsAtStart = room.teams;
+    broadcast(room, { t: "start", seed: room.seed, seats: room.seats, teams: room.teams });
     return sendRoom(room);
   }
   if (m.t === "act") {
@@ -361,6 +363,19 @@ function handle(sock, text) {
     if (!room.started) return;
     room.started = false; room.seed = null; room.seats = null; room.log = []; room.logFull = false;
     return sendRoom(room);
+  }
+  if (m.t === "teams") {      // the host switches 2v2 mode on or off in the lobby
+    if (room.started || room.host !== p.slot) return;
+    room.teams = !!m.on;
+    return sendRoom(room);
+  }
+  if (m.t === "emote") {      // a quick reaction: shown to the others, never part of the game
+    if (!room.started || !EMOTES.includes(m.e)) return;
+    const t = Date.now();
+    if (p.lastEmote && t - p.lastEmote < 700) return;
+    p.lastEmote = t;
+    for (const o of present(room)) if (o !== p && o.sock) o.sock.send({ t: "emote", from: p.slot, e: m.e });
+    return;
   }
   if (m.t === "voice") { p.voice = !!m.on; return sendRoom(room); }
   if (m.t === "rtc") {

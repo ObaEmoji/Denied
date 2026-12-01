@@ -17,11 +17,16 @@ const ALL=[
 ];
 const ORDER={2:[0,2],3:[0,1,2],4:[0,1,2,3]};
 const NS="http://www.w3.org/2000/svg";
-let players,pieces,turn,roll,phase,chosen,busy,walls=[],lastList=[0,1,2,3],traps=[],skips={},aiSet=new Set(),aiRun=false,aiAct=false,ONL=null,rng=Math.random,remoteAct=false,REPLAY=false;
+let players,pieces,turn,roll,phase,chosen,busy,walls=[],lastList=[0,1,2,3],traps=[],skips={},aiSet=new Set(),aiRun=false,aiAct=false,ONL=null,rng=Math.random,remoteAct=false,REPLAY=false,TEAMMODE=false;
 const $=id=>document.getElementById(id);
 function S(n,...a){try{if(!REPLAY&&window.SFX&&SFX[n])SFX[n](...a)}catch(e){}}
 function VB(p){try{if(!REPLAY&&window.SFX)SFX.vib(p)}catch(e){}}
 const isMine=p=>ONL?p===ONL.el:!aiSet.has(p);
+const teamOf=p=>TEAMMODE?p%2:p;                                  // in 2v2, Fire+Air are one team and Water+Earth the other
+const ally=(a,b)=>teamOf(a)===teamOf(b);
+const lastTeam=l=>l.length>0&&new Set(l.map(teamOf)).size===1;
+const winLabel=l=>{const t=teamOf(l[0]),ps=TEAMMODE?players.filter(p=>teamOf(p)===t):[l[0]];return ps.map(p=>ONL?onlName(p):ALL[p].name).join(" & ")};
+const isMineTeam=p=>ONL?ally(p,ONL.el):!aiSet.has(p);
 const piecesG=$("pieces");
 
 function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
@@ -117,7 +122,7 @@ const wait=ms=>REPLAY?Promise.resolve():new Promise(r=>setTimeout(r,ms*SF()));
 const tween=(ms,f)=>REPLAY?(f(1),Promise.resolve()):new Promise(r=>{const t0=performance.now(),m=ms*SF();(function s(t){const k=Math.max(0,Math.min(1,(t-t0)/m));f(k);k<1?requestAnimationFrame(s):r()})(t0)});
 const sq=i=>((i%N)+N)%N, dist=(a,b)=>{const d=Math.abs(a-b)%N;return Math.min(d,N-d)};
 const wallAt=i=>walls.find(w=>w.idx===i), typeOf=pc=>pc.i?TEAM[pc.p][pc.i-1]:null;
-const foes=(pc,i)=>pieces.filter(o=>!o.dead&&o.p!==pc.p&&o.pos===i);
+const foes=(pc,i)=>pieces.filter(o=>!o.dead&&!ally(o.p,pc.p)&&o.pos===i);
 const out=p=>pieces.find(o=>o.p===p&&o.i===0).dead;
 function route(pc,n){const s=pc.pos<0?ALL[pc.p].start:pc.pos+1;return Array.from({length:n},(_,k)=>sq(s+k))}
 const avOut=p=>{const a=pieces.find(o=>o.p===p&&o.i===0);return !!a&&a.pos>=0};
@@ -128,7 +133,7 @@ function prange(pc,t){const p=pc.pos;if(p<0||!t)return[];if(ROSTER[t])return rRa
  if(t==="air")return[1,2,3,4,5,6].map(k=>sq(p+k));return[]}
 function airTarget(pc){for(const i of prange(pc,"air")){if(wallAt(i))return null;const f=foes(pc,i);if(f.length)return f[0]}return null}
 function rangeTarget(pc,n){for(let k=1;k<=n;k++){const i=sq(pc.pos+k);if(wallAt(i))return null;const f=foes(pc,i).find(o=>o.i);if(f)return f}return null}
-const enemyNear=pc=>pieces.some(o=>!o.dead&&o.p!==pc.p&&o.pos>=0&&dist(o.pos,pc.pos)<=6);
+const enemyNear=pc=>pieces.some(o=>!o.dead&&!ally(o.p,pc.p)&&o.pos>=0&&dist(o.pos,pc.pos)<=6);
 function usable(pc,t){const p=pc.pos;if(!enemyNear(pc))return false;if(ROSTER[t])return rUsable(pc,ROSTER[t]);
  if(t==="fire")return!!rangeTarget(pc,6);
  if(t==="lightning")return!!rangeTarget(pc,6);
@@ -160,7 +165,7 @@ async function slideBack(o,n){for(let k=0;k<n;k++){o.pos=sq(o.pos-1);place(o);aw
 function kill(o){S("capture",o.pos>=0&&PATH[o.pos]?PATH[o.pos][0]:null);if(isMine(o.p))VB([50,30,90]);else if(isMine(cur()))VB(25);if(o.i){o.down=true;o.pos=-1}else{o.dead=true;o.pos=-1}place(o)}
 function back(a,from){a.pos=from;place(a)}
 function earthSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos+k);if(wallAt(i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
-function wallSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos-k);if(wallAt(i))return null;if(pieces.some(o=>!o.dead&&o.p!==pc.p&&o.pos===i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
+function wallSpot(pc){for(let k=1;k<=3;k++){const i=sq(pc.pos-k);if(wallAt(i))return null;if(pieces.some(o=>!o.dead&&!ally(o.p,pc.p)&&o.pos===i))return null;if(!pieces.some(o=>!o.dead&&o.pos===i)&&!traps.some(x=>x.idx===i))return i}return null}
 function trapSpot(pc){return earthSpot(pc)}
 function powerWhy(pc){const l=powersOf(pc);if(!l.length)return"the Avatar has no power yet. Visit the Element Zones.";const t=l[0];if(pc.pos<0)return"move this piece onto the board first.";if(!enemyNear(pc))return"no enemy within 6 squares.";if(ROSTER[t])return rWhy(pc,ROSTER[t]);
  if(t==="earth")return"no free square behind it for a wall, or an enemy is right behind it.";if(t==="metal"||t==="nature")return"no free square within 3 ahead for a trap.";if(t==="air")return"no enemy within 6 squares ahead.";
@@ -183,7 +188,7 @@ async function vinePlace(i){const[x,y]=PATH[i],g=el("g",{},wallG);S("vine",x);
 async function vinePull(o,n=3){S("vinePull");const[x,y]=PATH[o.pos],c=el("circle",{cx:x,cy:y,r:50,fill:"none",stroke:"#2e7d32","stroke-width":10,"stroke-dasharray":"14 8"},fxG);
  await tween(400,k=>{c.setAttribute("r",50-22*k);c.setAttribute("stroke-opacity",.4+.6*k)});await slideBack(o,n);c.remove()}
 async function attack(att,av,from){
- const i=av.pos,D=pieces.filter(o=>o.p===av.p&&!o.dead&&o.i&&o.pos>=0&&dist(o.pos,i)<=3),has=t=>D.some(o=>typeOf(o)===t);
+ const i=av.pos,D=pieces.filter(o=>ally(o.p,av.p)&&!o.dead&&o.i&&o.pos>=0&&dist(o.pos,i)<=3),has=t=>D.some(o=>typeOf(o)===t);
  const r6=()=>{const n=1+Math.floor(rng()*6),ok=n===1||n===6;S(ok?"good":"bad");return[n,ok]};
  S("alarm");if(isMine(av.p))VB([90,50,90,50,180]);await say("The "+ALL[av.p].name+" Avatar is under attack!");
  if(has("earth")){const[n,ok]=r6();await say("Earth block roll: "+n+(ok?". Blocked!":". Failed."),500);if(ok){await block(i);back(att,from);return}}
@@ -193,7 +198,7 @@ async function attack(att,av,from){
  pieces.filter(o=>o.p===av.p).forEach(o=>{o.dead=true;o.pos=-1;place(o);o.g.style.display="none"});
  S("fall");if(isMine(av.p))VB(420);if(ONL&&av.p===ONL.el)banner("You are out! Keep watching and talking.","#ff5a1f");await say("The "+ALL[av.p].name+" Avatar fell.",1000);
  const left=players.filter(p=>!out(p));
- if(left.length===1){{const inf=recordWin(left[0]);$("wt").innerHTML=(ONL?onlName(left[0]):ALL[left[0]].name)+" wins!"+(inf?"<br><small style=\"font-size:14px;font-weight:600\">"+inf+"</small>":"")}$("win").style.display="flex";phase="over";S(isMine(left[0])?"win":"lose");if(isMine(left[0]))VB([60,50,60,50,260]);return"over"}
+ if(lastTeam(left)){{const inf=recordWin(left[0]);$("wt").innerHTML=winLabel(left)+(TEAMMODE?" win!":" wins!")+(inf?"<br><small style=\"font-size:14px;font-weight:600\">"+inf+"</small>":"")}$("win").style.display="flex";phase="over";S(isMineTeam(left[0])?"win":"lose");if(isMineTeam(left[0]))VB([60,50,60,50,260]);return"over"}
 }
 function tickStatus(p){pieces.filter(o=>o.p===p&&(o.frozen>0||o.shield>0)).forEach(o=>{if(o.frozen>0)o.frozen--;if(o.shield>0)o.shield--;place(o)})}
 function endTurn(){
@@ -238,7 +243,7 @@ async function landed(pc,from){
  {const z=pc.i===0&&ZONE[pc.pos];if(z&&!pc.zones.has(z)){pc.zones.add(z);newZ.push(z);ring(pc.pos,ZCOL[z],600,100);ui()}}
  for(const z of newZ){const msg=ALL[pc.p].name+" Avatar has learnt a new element: "+cap(z)+"!";banner(msg,ZCOL[z]);await Promise.all([elemFx(z,pc.pos),say(msg,1500)])}
  if(newZ.length&&pc.zones.size===4){pc.g.classList.add("full");S("full");if(isMine(pc.p))VB([30,40,30,40,120]);banner(ALL[pc.p].name+" Avatar has learnt all four elements. Full Avatar!","#ffd54a");await Promise.all([sparks(pc.pos,"#ffd54a",9,90),ring(pc.pos,"#ffd54a",700,110),say("Full Avatar! All powers unlocked.",1500)])}
- const tr=traps.find(x=>x.idx===pc.pos&&x.owner!==pc.p);
+ const tr=traps.find(x=>x.idx===pc.pos&&!ally(x.owner,pc.p));
  if(tr){traps=traps.filter(x=>x!==tr);
   if(tr.kind==="metal"){S("clang",PATH[tr.idx][0]);if(isMine(pc.p))VB([70,40,70]);await ring(tr.idx,"#e5e7eb",350,70);tr.g.remove();skips[pc.p]=(skips[pc.p]||0)+1;await say(ALL[pc.p].name+" hit a metal trap and misses the next turn.",1100)}
   else if(tr.kind==="blade"){S("clang",PATH[tr.idx][0]);await ring(tr.idx,"#ef4444",350,70);tr.g.remove();
@@ -347,16 +352,16 @@ function aiFill(){
  startGame()}
 const TOUGH=["water","nature","earth","air"];
 function aiChoose(){
- const me=cur(),mine=pieces.filter(o=>o.p===me&&!o.dead),others=pieces.filter(o=>o.p!==me&&!o.dead&&o.pos>=0),pw=roll===1;let best=null;
+ const me=cur(),mine=pieces.filter(o=>o.p===me&&!o.dead),others=pieces.filter(o=>!ally(o.p,me)&&!o.dead&&o.pos>=0),pw=roll===1;let best=null;
  const F=[.6,1,1.4][SET.diff],opts=[];
  const consider=(sc,pc,power)=>{sc+=Math.random()*[40,4,.5][SET.diff];opts.push({sc,pc,power});if(!best||sc>best.sc)best={sc,pc,power}};
- const killP=av=>{const d=pieces.filter(o=>o.p===av.p&&!o.dead&&o.i&&o.pos>=0&&dist(o.pos,av.pos)<=3).map(typeOf);let k=1;
+ const killP=av=>{const d=pieces.filter(o=>ally(o.p,av.p)&&!o.dead&&o.i&&o.pos>=0&&dist(o.pos,av.pos)<=3).map(typeOf);let k=1;
   if(d.includes("earth"))k*=2/3;if(d.includes("air"))k*=2/3;if(d.includes("water")||d.includes("nature"))k*=2/3;return k};
  for(const pc of mine){
   if(canMove(pc)){
    const dest=pc.pos<0?sq(ALL[pc.p].start+roll-1):sq(pc.pos+roll);let sc=roll*.6+(pc.pos<0?2:0);
-   pieces.filter(o=>!o.dead&&o.p!==me&&o.pos===dest).forEach(o=>{sc+=o.i?40+(TOUGH.includes(typeOf(o))?15:0):800*killP(o)+30});
-   const tr=traps.find(x=>x.idx===dest&&x.owner!==me);if(tr)sc-=33*F;
+   pieces.filter(o=>!o.dead&&!ally(o.p,me)&&o.pos===dest).forEach(o=>{sc+=o.i?40+(TOUGH.includes(typeOf(o))?15:0):800*killP(o)+30});
+   const tr=traps.find(x=>x.idx===dest&&!ally(x.owner,me));if(tr)sc-=33*F;
    const av=mine.find(o=>o.i===0);
    if(pc.i){const hunter=["fire","lightning","metal","nature"].includes(typeOf(pc));
     const dn=av&&av.pos>=0?dist(dest,av.pos):9,dold=av&&av.pos>=0&&pc.pos>=0?dist(pc.pos,av.pos):9;
@@ -435,7 +440,7 @@ const saveProg=()=>{try{localStorage.setItem("denied_prog",JSON.stringify(PROG))
 function go(id){["home","chars","howto","room"].forEach(k=>$(k).style.display=k===id?(k==="home"||k==="room"?"flex":"block"):"none");$("sel").style.display=id==="sel"?"flex":"none";$("app").classList.toggle("on",id==="app");["home","chars","howto","room"].forEach(k=>{if(k===id)$(k).scrollTop=0})}
 function refreshProfile(){const lv=Math.floor(PROG.wins/5),left=5-PROG.wins%5;$("hname").textContent=PROG.name;$("hlv").textContent="Lv. "+lv;$("hbar").style.width=(PROG.wins%5)*20+"%";$("hwn").textContent=left+" win"+(left>1?"s":"")+" to level "+(lv+1)}
 function showHome(){if(ONL&&!onlLeave())return;aiSet=new Set();go("home");refreshProfile()}
-function recordWin(p){if(ONL){if(p!==ONL.el)return""}else if(!(sl.ai&&!aiSet.has(p)))return"";PROG.wins++;saveProg();return PROG.wins%5===0?"Level up! You are now level "+Math.floor(PROG.wins/5)+".":(PROG.wins%5)+" of 5 wins to the next level."}
+function recordWin(p){if(ONL){if(!ally(p,ONL.el))return""}else if(!(sl.ai&&!aiSet.has(p)))return"";PROG.wins++;saveProg();return PROG.wins%5===0?"Level up! You are now level "+Math.floor(PROG.wins/5)+".":(PROG.wins%5)+" of 5 wins to the next level."}
 function soon(title,body){$("soonT").textContent=title;$("soonB").innerHTML=body||"Coming soon.";$("soon").style.display="flex"}
 $("soonX").onclick=()=>{$("soon").style.display="none"};
 function openName(){$("nin").value=PROG.name;$("namem").style.display="flex";setTimeout(()=>$("nin").focus(),50)}

@@ -103,6 +103,7 @@
         break;
       }
       case "start": if (m.replay) REPLAY = true; startOnline(m); break;
+      case "emote": showEmote(m.from, m.e); break;
       case "replay":
         m.msgs.forEach((x) => queue.push(x.t === "act" ? Object.assign({}, x.d, { from: x.from }) : { a: "left", slot: x.slot, name: x.name }));
         replayPump(); break;
@@ -177,16 +178,21 @@
       const st = !p.online ? "Reconnecting…" : p.ready ? "Team ready" : p.av ? "Picking fighters…" : "Choosing a team…";
       return '<div class="rp' + (p.slot === ONL.slot ? " me" : "") + '"><i style="background:' + (p.av ? BCOL[p.av] : "#fff3") + '"></i><b>' + (i + 1) + '</b>' +
         '<span class="rn">' + esc(p.name) + (p.slot === room.host ? " 👑" : "") + (p.slot === ONL.slot ? " (you)" : "") + '</span>' +
+        (room.teams && p.av ? '<span class="tt t' + ((p.av === "fire" || p.av === "air") ? 0 : 1) + '">Team ' + ((p.av === "fire" || p.av === "air") ? 1 : 2) + '</span>' : '') +
         '<em class="' + (p.ready && p.online ? "ok" : "") + '">' + st + '</em><u>' + (p.voice ? "🎤" : "") + '</u></div>';
     }).join("");
     const me = room.players.find((x) => x.slot === ONL.slot);
     $("rteam").textContent = me && me.ready ? "Change team" : "Choose team";
-    const all = room.players.length >= 2 && room.players.every((p) => p.ready && p.online);
+    const all = room.players.length >= (room.teams ? 4 : 2) && room.players.length <= 4 && room.players.every((p) => p.ready && p.online);
     $("rstart").style.display = ONL.host ? "" : "none";
     $("rstart").disabled = !all;
-    $("rmsg").textContent = ONL.host
-      ? (all ? "Everyone is ready. Start when you like." : "Share the code. You need 2 to 4 players, each with a team chosen.")
-      : "Waiting for the host to start the game…";
+    $("rteams").style.display = ONL.host ? "" : "none";
+    $("rteams").textContent = "2v2 mode: " + (room.teams ? "On" : "Off");
+    $("rmsg").textContent = room.teams
+      ? "2v2: Fire + Air play against Water + Earth. Pick your Avatar to pick your partner. It needs exactly 4 players." + (ONL.host ? "" : " The host starts the game.")
+      : ONL.host
+        ? (all ? "Everyone is ready. Start when you like." : "Share the code. You need 2 to 4 players, each with a team chosen.")
+        : "Waiting for the host to start the game…";
     refreshVoiceUI();
   }
   $("rleave").onclick = () => showHome();
@@ -196,6 +202,7 @@
     go("sel"); renderSel(); $("sel").scrollTop = 0;
   };
   $("rstart").onclick = () => sendRaw({ t: "start" });
+  $("rteams").onclick = () => sendRaw({ t: "teams", on: !(room && room.teams) });
   $("rcopy").onclick = async () => {
     try { await navigator.clipboard.writeText(room.code); $("rerr").textContent = "Code copied."; }
     catch (e) { $("rerr").textContent = "Your code is " + room.code; }
@@ -253,21 +260,22 @@
     sl.ai = false; sl.n = m.seats.length;
     ONL.el = EI[me.av];
     ONL.seats = m.seats.map((s) => ({ slot: s.slot, name: s.name, el: EI[s.av] }));
-    ONL.inGame = true;
+    ONL.inGame = true; TEAMMODE = !!m.teams;
     rng = mulberry32(m.seed);
     queue.length = 0; remoteAct = false;
     $("again").textContent = "Back to lobby";
     startGame();
-    ONL.seats.forEach((s) => { diceEls[s.el].wrap.querySelector("span").textContent = s.name; });
+    ONL.seats.forEach((s) => { diceEls[s.el].wrap.querySelector("span").textContent = s.name + (TEAMMODE ? " · T" + (teamOf(s.el) + 1) : ""); });
+    $("emob").style.display = ""; buildEmotes();
     refreshVoiceUI();
   }
 
   const pieceOf = (p, i) => pieces.find((o) => o.p === p && o.i === i);
-  function showWin(el) {
-    const inf = recordWin(el);
-    $("wt").innerHTML = onlName(el) + " wins!" + (inf ? '<br><small style="font-size:14px;font-weight:600">' + inf + "</small>" : "");
+  function showWin(l) {
+    const el = l[0], inf = recordWin(el);
+    $("wt").innerHTML = winLabel(l) + (TEAMMODE ? " win!" : " wins!") + (inf ? '<br><small style="font-size:14px;font-weight:600">' + inf + "</small>" : "");
     $("win").style.display = "flex"; phase = "over"; busy = false; ui();
-    S(el === ONL.el ? "win" : "lose"); if (el === ONL.el) VB([60, 50, 60, 50, 260]);
+    S(ally(el, ONL.el) ? "win" : "lose"); if (ally(el, ONL.el)) VB([60, 50, 60, 50, 260]);
   }
   function handleLeft(s) {
     s.left = true;
@@ -276,7 +284,7 @@
     banner(s.name + " left the game", "#ff5a1f");
     if (phase === "over") { ui(); return; }
     const alive = players.filter((p) => !out(p));
-    if (alive.length === 1) { showWin(alive[0]); return; }
+    if (lastTeam(alive)) { showWin(alive); return; }
     if (cur() === s.el) endTurn(); else ui();
   }
   // Returns true when the move was handled, false if the game is not ready for it yet.
@@ -323,7 +331,7 @@
 
   function backToLobby() {
     if (!ONL) return;
-    ONL.inGame = false; $("win").style.display = "none";
+    ONL.inGame = false; TEAMMODE = false; $("win").style.display = "none"; $("emob").style.display = "none";
     $("again").textContent = "Play again";
     showRoom();
   }
@@ -338,7 +346,7 @@
     try { if (ws) ws.close(); } catch (e) {}
     ws = null; room = null; queue.length = 0; outbox.length = 0; reconBusy = false;
     const sv = ONL.saved;
-    ONL = null; rng = Math.random; remoteAct = false;
+    ONL = null; rng = Math.random; remoteAct = false; TEAMMODE = false; $("emob").style.display = "none"; $("emot").style.display = "none";
     sl.ai = sv.ai; sl.n = sv.n;
     $("again").textContent = "Play again"; $("chg").textContent = "Change teams";
     $("win").style.display = "none";
@@ -461,6 +469,34 @@
       }
     } catch (e) { closePeer(from); }
   }
+
+  // ---------- quick reactions ----------
+  const EMOTES = [["gg", "GG"], ["laugh", "😂"], ["shock", "😱"], ["fire", "🔥"], ["clap", "👏"], ["cry", "😭"], ["king", "👑"], ["angry", "😡"]];
+  let lastEmote = 0;
+  function buildEmotes() { $("emot").innerHTML = EMOTES.map(([id, t]) => '<button class="b" data-e="' + id + '">' + t + "</button>").join(""); }
+  function showEmote(slot, id) {
+    const s = ONL && ONL.seats && ONL.seats.find((x) => x.slot === slot), em = EMOTES.find((x) => x[0] === id);
+    if (!s || !em || !diceEls[s.el]) return;
+    const w = diceEls[s.el].wrap;
+    w.querySelectorAll(".emo").forEach((e) => e.remove());
+    const d = document.createElement("div");
+    d.className = "emo" + (em[0] === "gg" ? " txt" : "");
+    d.textContent = em[1]; w.appendChild(d);
+    setTimeout(() => d.remove(), 2600);
+    S("emote");
+  }
+  $("emob").onclick = (ev) => { ev.stopPropagation(); const t = $("emot"); t.style.display = t.style.display === "grid" ? "none" : "grid"; };
+  $("emot").onclick = (ev) => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    ev.stopPropagation();
+    if (Date.now() - lastEmote < 800 || !ONL) return;
+    lastEmote = Date.now();
+    sendRaw({ t: "emote", e: b.dataset.e });
+    showEmote(ONL.slot, b.dataset.e);
+    $("emot").style.display = "none";
+  };
+  document.addEventListener("click", () => { $("emot").style.display = "none"; });
 
   // small read-only view used by automated tests
   window.onlDebug = () => ({ slot: ONL && ONL.slot, queue: queue.length, voice: V.on,
